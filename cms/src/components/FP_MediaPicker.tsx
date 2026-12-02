@@ -8,6 +8,7 @@ import { Check, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api, type MediaAsset, type MediaKind } from '@firon/shared';
 import { fmtBytes, fmtDuration } from '../lib/format.js';
+import { validateVideoFile } from '../lib/mediaLimits';
 import qk from '../lib/queryKeys.js';
 import useDebounced from '../hooks/useDebounced.js';
 import FP_Button from './FP_Button';
@@ -53,12 +54,20 @@ export default function FP_MediaPicker({
   });
 
   const upload = useMutation({
-    mutationFn: (file: File) => {
+    mutationFn: async (file: File) => {
+      const check = await validateVideoFile(file);
+      if (!check.ok) {
+        toast.error(check.error, { sub: file.name });
+        throw new Error(check.error);
+      }
       const form = new FormData();
       form.append('file', file);
       form.append('title', uploadTitle || file.name.replace(/\.[^.]+$/, ''));
       form.append('kind', file.type.startsWith('video') ? 'video' : 'image');
       form.append('category', 'cms');
+      if (check.durationSec !== undefined) {
+        form.append('durationSec', String(check.durationSec));
+      }
       setProgress(0);
       return api.media.upload(form, setProgress);
     },

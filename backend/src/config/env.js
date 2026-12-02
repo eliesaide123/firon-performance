@@ -36,10 +36,20 @@ const env = {
   UPLOAD_DIR: path.isAbsolute(process.env.UPLOAD_DIR || '')
     ? process.env.UPLOAD_DIR
     : path.resolve(__dirname, '../../', process.env.UPLOAD_DIR || 'uploads'),
+  UPLOAD_URLS_DIR: path.isAbsolute(process.env.UPLOAD_URLS_DIR || '')
+    ? process.env.UPLOAD_URLS_DIR
+    : path.resolve(__dirname, '../../', process.env.UPLOAD_URLS_DIR || 'uploads.urls'),
   UPLOAD_ROUTE: '/uploads',
-  MAX_UPLOAD_MB: int(process.env.MAX_UPLOAD_MB, 200),
+  MAX_UPLOAD_MB: int(process.env.MAX_UPLOAD_MB, 20),
+  MAX_VIDEO_MB: int(process.env.MAX_VIDEO_MB, 20),
+  MAX_VIDEO_DURATION_SEC: int(process.env.MAX_VIDEO_DURATION_SEC, 7),
 
   PUBLIC_URL: process.env.PUBLIC_URL || '',
+
+  CLOUDINARY_CLOUD_NAME: (process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+  CLOUDINARY_API_KEY: (process.env.CLOUDINARY_API_KEY || '').trim(),
+  CLOUDINARY_API_SECRET: (process.env.CLOUDINARY_API_SECRET || '').trim(),
+  CLOUDINARY_FOLDER: (process.env.CLOUDINARY_FOLDER || 'firon-performance').trim(),
 
   FIREBASE_SERVICE_ACCOUNT_PATH: path.isAbsolute(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '')
     ? process.env.FIREBASE_SERVICE_ACCOUNT_PATH

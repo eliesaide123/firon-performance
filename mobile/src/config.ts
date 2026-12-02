@@ -14,7 +14,7 @@ const HOST_OVERRIDE: string | null = null;
 
 const defaultHost = Platform.select({
   ios: 'http://localhost:4000',
-  android: 'http://10.0.2.2:4000',
+  android: 'http://localhost:4000',
   default: 'http://localhost:4000',
 });
 

@@ -41,6 +41,10 @@ import FP_PtSheetHead from './components/FP_PtSheetHead';
 /** `GET /media/mine` adds a formatted duration the shared DTO does not spell out. */
 type MineAsset = MediaAsset & { durationLabel?: string | null; absoluteUrl?: string };
 
+const MAX_VIDEO_MB = 20;
+const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
+const MAX_VIDEO_DURATION_SEC = 7;
+
 interface Picked {
   uri: string;
   name: string;
@@ -119,12 +123,23 @@ const UploadsScreen: React.FC = () => {
     if (response.didCancel || !response.assets?.length) {
       return;
     }
-    const next = fpToPicked(response.assets[0], kind);
+    const asset = response.assets[0];
+    if (kind === 'video') {
+      if (asset.fileSize && asset.fileSize > MAX_VIDEO_BYTES) {
+        toast(`Video must be ${MAX_VIDEO_MB} MB or smaller`);
+        return;
+      }
+      if (asset.duration && Math.round(asset.duration) > MAX_VIDEO_DURATION_SEC) {
+        toast(`Video must be ${MAX_VIDEO_DURATION_SEC} seconds or shorter`);
+        return;
+      }
+    }
+    const next = fpToPicked(asset, kind);
     if (next) {
       setPicked(next);
       setErrors(prev => ({ ...prev, file: false }));
     }
-  }, []);
+  }, [toast]);
 
   const submit = useCallback(async () => {
     const trimmed = title.trim();

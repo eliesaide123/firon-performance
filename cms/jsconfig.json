@@ -6,7 +6,6 @@
     "jsx": "react-jsx",
     "allowJs": true,
     "checkJs": false,
-    "baseUrl": ".",
     "paths": {
       "@firon/shared": ["../shared/src/index.ts"],
       "@firon/shared/*": ["../shared/src/*"]

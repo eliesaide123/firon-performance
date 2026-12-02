@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react';
 import { api, resolveMediaUrl } from '@firon/shared';
 import { MEDIA_KINDS, MEDIA_STATUSES } from '../lib/constants.js';
 import { fmtAgo, fmtBytes, fmtDuration } from '../lib/format.js';
+import { validateVideoFile } from '../lib/mediaLimits';
 import qk from '../lib/queryKeys.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import useDebounced from '../hooks/useDebounced.js';
@@ -95,11 +96,22 @@ export default function Media() {
       setUploads((u) => [...u, { id, name: file.name, progress: 0 }]);
       const bump = (patch) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
+      // eslint-disable-next-line no-await-in-loop
+      const check = await validateVideoFile(file);
+      if (!check.ok) {
+        bump({ error: check.error });
+        toast.error(check.error, { sub: file.name });
+        continue;
+      }
+
       const form = new FormData();
       form.append('file', file);
       form.append('title', file.name.replace(/\.[^.]+$/, ''));
       form.append('kind', file.type.startsWith('video') ? 'video' : 'image');
       form.append('category', category || 'general');
+      if (check.durationSec !== undefined) {
+        form.append('durationSec', String(check.durationSec));
+      }
 
       try {
         // eslint-disable-next-line no-await-in-loop

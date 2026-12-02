@@ -84,7 +84,9 @@ export const SearchScreen: React.FC = () => {
   const startVideo = useCallback(
     async (video: Video) => {
       const resuming = video.progress > 0;
-      setOpenVideo(null);
+      if (!video.videoUrl) {
+        setOpenVideo(null);
+      }
       toast(t(resuming ? 'videos.toast_resuming' : 'videos.toast_playing', { title: video.title }));
       if (isGuest) {
         return;

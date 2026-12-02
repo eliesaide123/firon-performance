@@ -5,7 +5,7 @@
  * and the progress bars stay accurate — throttled, and with `showAlert: false` so a dropped
  * progress ping never interrupts playback with a dialog.
  */
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Video, { type OnProgressData, type VideoRef } from 'react-native-video';
 import { api } from '@firon/shared';
@@ -24,13 +24,16 @@ export interface FP_VideoPlayerProps {
   durationLabel?: string;
   autoPlay?: boolean;
   height?: number;
+  resizeMode?: 'cover' | 'contain';
+  fullBleed?: boolean;
+  onProgressChange?: (progress: number) => void;
   onEnd?: () => void;
   guestAllowed?: boolean;
   testID?: string;
 }
 
-/** Don't spam the API: report at most once every 5 seconds of playback. */
-const PROGRESS_INTERVAL_MS = 5000;
+/** Report at most once every 2 seconds so short 6–7s clips still save resume position. */
+const PROGRESS_INTERVAL_MS = 2000;
 
 export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
   uri,
@@ -39,16 +42,48 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
   durationLabel,
   autoPlay = false,
   height = 200,
+  resizeMode = 'cover',
+  fullBleed = false,
+  onProgressChange,
   onEnd,
   guestAllowed,
   testID,
 }) => {
   const ref = useRef<VideoRef>(null);
   const lastReport = useRef(0);
+  const latestPos = useRef<{ progress: number; secondsWatched: number } | null>(null);
+  const durationRef = useRef(0);
   const [playing, setPlaying] = useState(autoPlay);
   const [buffering, setBuffering] = useState(false);
   const [failed, setFailed] = useState(false);
   const { isGuest, gate } = useGuestGate();
+
+  useEffect(() => {
+    if (autoPlay) {
+      setPlaying(true);
+    }
+  }, [autoPlay]);
+
+  const flushProgress = useCallback(
+    (progress: number, secondsWatched: number) => {
+      onProgressChange?.(progress);
+      if (!videoId || isGuest) return;
+      // Fire-and-forget; the endpoint is declared with showAlert:false in @firon/shared.
+      api.videos
+        .setProgress(videoId, { progress, secondsWatched })
+        .catch(() => undefined);
+    },
+    [videoId, isGuest, onProgressChange],
+  );
+
+  // Save the latest watched timestamp if the user closes the player mid-video.
+  useEffect(() => {
+    return () => {
+      if (latestPos.current) {
+        flushProgress(latestPos.current.progress, latestPos.current.secondsWatched);
+      }
+    };
+  }, [flushProgress]);
 
   const togglePlay = useCallback(() => {
     if (isGuest && !guestAllowed) {
@@ -60,41 +95,49 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
 
   const handleProgress = useCallback(
     ({ currentTime, seekableDuration }: OnProgressData) => {
-      if (!videoId || !seekableDuration) return;
+      const total = seekableDuration || durationRef.current;
+      if (!total) return;
+      const progress = Math.min(1, Math.max(0, currentTime / total));
+      const secondsWatched = Math.round(currentTime);
+      latestPos.current = { progress, secondsWatched };
+
       const now = Date.now();
       if (now - lastReport.current < PROGRESS_INTERVAL_MS) return;
       lastReport.current = now;
-      const progress = Math.min(1, Math.max(0, currentTime / seekableDuration));
-      // Fire-and-forget; the endpoint is declared with showAlert:false in @firon/shared.
-      api.videos
-        .setProgress(videoId, { progress, secondsWatched: Math.round(currentTime) })
-        .catch(() => undefined);
+      flushProgress(progress, secondsWatched);
     },
-    [videoId],
+    [flushProgress],
   );
 
   if (!uri) {
     return (
-      <View testID={testID} style={[styles.frame, { height }, styles.center]}>
+      <View
+        testID={testID}
+        style={[fullBleed ? styles.fullFrame : [styles.frame, { height }], styles.center]}
+      >
         <Text style={styles.placeholder}>No video attached yet</Text>
       </View>
     );
   }
 
   return (
-    <View testID={testID} style={[styles.frame, { height }]}>
+    <View
+      testID={testID}
+      style={fullBleed ? styles.fullFrame : [styles.frame, { height }]}
+    >
       <Video
         ref={ref}
         source={{ uri }}
         style={StyleSheet.absoluteFill}
         paused={!playing}
-        resizeMode="cover"
+        resizeMode={resizeMode}
         controls={playing}
         onProgress={handleProgress}
         onBuffer={({ isBuffering }) => setBuffering(isBuffering)}
-        onLoad={() => {
-          if (initialProgress > 0 && initialProgress < 1) {
-            ref.current?.seek(0);
+        onLoad={({ duration }) => {
+          durationRef.current = duration;
+          if (initialProgress > 0 && initialProgress < 0.98 && duration > 0) {
+            ref.current?.seek(initialProgress * duration);
           }
         }}
         onError={error => {
@@ -103,6 +146,9 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
         }}
         onEnd={() => {
           setPlaying(false);
+          const total = Math.round(durationRef.current);
+          latestPos.current = null;
+          flushProgress(1, total);
           onEnd?.();
         }}
         ignoreSilentSwitch="ignore"
@@ -148,6 +194,11 @@ const styles = StyleSheet.create({
     borderRadius: FP_RADIUS.thumb,
     overflow: 'hidden',
     backgroundColor: FP_COLORS.surface3,
+  },
+  fullFrame: {
+    flex: 1,
+    width: '100%',
+    backgroundColor: '#000',
   },
   center: { alignItems: 'center', justifyContent: 'center' },
   scrim: { backgroundColor: 'rgba(0,0,0,0.55)' },

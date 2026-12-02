@@ -11,6 +11,7 @@
     "android": "npm --prefix mobile run android",
     "seed": "npm --prefix backend run seed",
     "seed:content": "npm --prefix backend run seed:content",
+    "sync:videos": "npm --prefix backend run sync:videos",
     "install:all": "npm --prefix backend install && npm --prefix cms install && npm --prefix mobile install",
     "pods": "cd mobile/ios && pod install",
     "test:integration": "npm run test:proxy && npm run test:realtime && npm run test:authz && npm run test:deactivation",

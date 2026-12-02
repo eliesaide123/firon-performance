@@ -31,8 +31,9 @@ const mediaAssetSchema = new mongoose.Schema(
     width: { type: Number },
     height: { type: Number },
 
-    url: { type: String }, // '/uploads/<filename>'
+    url: { type: String }, // '/uploads/<filename>' or https://res.cloudinary.com/...
     thumbnailUrl: { type: String },
+    cloudinaryPublicId: { type: String },
 
     status: {
       type: String,

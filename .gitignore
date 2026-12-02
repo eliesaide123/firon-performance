@@ -25,6 +25,8 @@ pnpm-debug.log*
 # backend runtime
 backend/uploads/*
 !backend/uploads/.gitkeep
+backend/uploads.urls/*
+!backend/uploads.urls/.gitkeep
 backend/firebase-service-account.json
 
 # firebase secrets

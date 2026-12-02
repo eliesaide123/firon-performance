@@ -6,6 +6,7 @@ const logger = require('./utils/logger');
 const { buildApp } = require('./app');
 const { initSocket, closeSocket } = require('./realtime');
 const pushService = require('./services/pushService');
+const cloudinaryService = require('./services/cloudinaryService');
 
 const app = buildApp();
 const server = http.createServer(app);
@@ -22,6 +23,11 @@ async function start() {
 
   // 3. Firebase is optional: a missing service account logs once and no-ops.
   pushService.init();
+
+  // 4. Initialise Cloudinary (logs whether enabled or falling back to local disk)
+  //    and sync backend/uploads.urls/urls.txt with current Cloudinary URLs in MongoDB.
+  cloudinaryService.isEnabled();
+  await cloudinaryService.syncUrlsFile();
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
