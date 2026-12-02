@@ -81,6 +81,20 @@ export const SearchScreen: React.FC = () => {
   const nothingFound =
     hasQuery && !results.loading && !results.error && plans.length === 0 && videos.length === 0;
 
+  const patchVideo = useCallback(
+    (next: Video) => {
+      setOpenVideo(current => (current && current.id === next.id ? next : current));
+      const current = results.data;
+      if (current) {
+        results.setData({
+          ...current,
+          videos: current.videos.map(v => (v.id === next.id ? { ...v, ...next } : v)),
+        });
+      }
+    },
+    [results],
+  );
+
   const startVideo = useCallback(
     async (video: Video) => {
       const resuming = video.progress > 0;
@@ -88,12 +102,14 @@ export const SearchScreen: React.FC = () => {
         setOpenVideo(null);
       }
       toast(t(resuming ? 'videos.toast_resuming' : 'videos.toast_playing', { title: video.title }));
-      if (isGuest) {
+      if (isGuest || video.videoUrl) {
         return;
       }
-      await api.videos.setProgress(video.id, { progress: resuming ? video.progress : 0.05 });
+      const nextProgress = resuming ? video.progress : 0.05;
+      patchVideo({ ...video, progress: nextProgress });
+      await api.videos.setProgress(video.id, { progress: nextProgress });
     },
-    [isGuest, toast, t],
+    [isGuest, toast, t, patchVideo],
   );
 
   const toggleFavorite = useCallback(
@@ -223,6 +239,7 @@ export const SearchScreen: React.FC = () => {
         visible={openVideo !== null}
         onClose={() => setOpenVideo(null)}
         onStart={startVideo}
+        onProgress={(video, progress) => patchVideo({ ...video, progress })}
         onToggleFavorite={toggleFavorite}
       />
     </FP_Screen>

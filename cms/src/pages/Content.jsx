@@ -80,6 +80,7 @@ export default function Content() {
     group: group || undefined,
     platform: platform || undefined,
     screen: screen || undefined,
+    includeUnpublished: 'true',
     limit: 1000,
   }), [locale, group, platform, screen]);
 
@@ -90,8 +91,8 @@ export default function Content() {
 
   /* Every key for the locale, so the phone preview ignores the filters. */
   const allQuery = useQuery({
-    queryKey: qk.contentList({ locale, all: true }),
-    queryFn: () => api.content.list({ locale, limit: 2000 }),
+    queryKey: qk.contentList({ locale, includeUnpublished: 'true', all: true }),
+    queryFn: () => api.content.list({ locale, includeUnpublished: 'true', limit: 2000 }),
   });
 
   const groups = groupsQuery.data ?? [];
@@ -164,14 +165,15 @@ export default function Content() {
           if (!item) return null;
           const entry = { key: item.key, value: drafts[id] };
           const asset = draftAssets[id];
-          if (asset?.id) entry.mediaId = asset.id;
+          if (asset === null) entry.mediaId = null;
+          else if (asset?.id) entry.mediaId = asset.id;
           return entry;
         })
         .filter(Boolean);
-      return api.content.bulk({ items: payload });
+      return api.content.bulk({ locale: locale || 'en', items: payload });
     },
     onSuccess: (result) => {
-      const n = result?.updated ?? dirtyCount;
+      const n = result?.count ?? result?.updated ?? dirtyCount;
       toast.success(`${n} content ${n === 1 ? 'key' : 'keys'} saved`, {
         sub: 'Phones pick this up over the socket',
       });
@@ -211,9 +213,10 @@ export default function Content() {
   const seedDefaults = useMutation({
     mutationFn: () => api.content.seedDefaults(),
     onSuccess: (data) => {
+      const added = data?.inserted ?? data?.created;
       toast.success(
-        data?.created != null
-          ? `Re-seeded ${data.created} missing default${data.created === 1 ? '' : 's'}`
+        added != null
+          ? `Re-seeded ${added} missing default${added === 1 ? '' : 's'}`
           : 'Missing defaults re-seeded',
         { sub: data?.skipped != null ? `${data.skipped} existing keys left untouched` : undefined },
       );

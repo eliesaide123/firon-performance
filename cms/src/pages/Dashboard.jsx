@@ -38,8 +38,13 @@ export default function Dashboard() {
   const plans = data?.plans ?? {};
   const activity = data?.recentActivity ?? [];
 
-  /* DashboardStats.content.byGroup is Array<{group,count}> (CONTRACT types). */
-  const byGroup = (Array.isArray(content.byGroup) ? content.byGroup : [])
+  /* Backend returns content.byGroup as either an object `{ home: 12 }` or an array. */
+  const rawByGroup = Array.isArray(content.byGroup)
+    ? content.byGroup
+    : content.byGroup && typeof content.byGroup === 'object'
+      ? Object.entries(content.byGroup).map(([group, count]) => ({ group, count }))
+      : [];
+  const byGroup = rawByGroup
     .map((g) => ({ name: titleCase(g.group), value: Number(g.count) || 0 }))
     .sort((a, b) => b.value - a.value);
 
@@ -176,7 +181,7 @@ export default function Dashboard() {
                     <span className="activity__dot" />
                     <div className="grow">
                       <div className="strong">{a.label ?? a.action ?? 'change'}</div>
-                      {a.actor ? <div className="tiny muted">{a.actor}</div> : null}
+                      {(a.by?.name || a.actor) ? <div className="tiny muted">{a.by?.name ?? a.actor}</div> : null}
                     </div>
                     <span className="tiny muted nowrap">{fmtAgo(a.at ?? a.createdAt)}</span>
                   </div>

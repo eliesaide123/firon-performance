@@ -184,26 +184,28 @@ export default function Media() {
           <FP_SearchInput value={search} onChange={setSearch} placeholder="Search title, filename, tag…" />
         </div>
         {isAdmin ? (
-          <FP_Segmented
-            value={status}
-            onChange={(v) => { setStatus(v); setPage(1); }}
-            options={[{ value: '', label: 'All' }, ...MEDIA_STATUSES.map((s) => ({ value: s, label: s }))]}
-          />
+          <>
+            <FP_Segmented
+              value={status}
+              onChange={(v) => { setStatus(v); setPage(1); }}
+              options={[{ value: '', label: 'All' }, ...MEDIA_STATUSES.map((s) => ({ value: s, label: s }))]}
+            />
+            <FP_Select
+              value={kind}
+              onChange={(e) => { setKind(e.target.value); setPage(1); }}
+              options={MEDIA_KINDS}
+              placeholder="All kinds"
+              aria-label="Filter by kind"
+            />
+            <FP_Select
+              value={category}
+              onChange={(e) => { setCategory(e.target.value); setPage(1); }}
+              options={categories}
+              placeholder="All categories"
+              aria-label="Filter by category"
+            />
+          </>
         ) : null}
-        <FP_Select
-          value={kind}
-          onChange={(e) => { setKind(e.target.value); setPage(1); }}
-          options={MEDIA_KINDS}
-          placeholder="All kinds"
-          aria-label="Filter by kind"
-        />
-        <FP_Select
-          value={category}
-          onChange={(e) => { setCategory(e.target.value); setPage(1); }}
-          options={categories}
-          placeholder="All categories"
-          aria-label="Filter by category"
-        />
       </div>
 
       {listQuery.isError ? (
@@ -231,7 +233,7 @@ export default function Media() {
                       {[asset.category, fmtBytes(asset.sizeBytes), fmtAgo(asset.createdAt)].filter(Boolean).join(' · ')}
                     </div>
                     <div className="tiny muted truncate">
-                      by {typeof asset.uploadedBy === 'object' ? asset.uploadedBy?.name : '—'}
+                      by {asset.uploader?.name ?? (typeof asset.uploadedBy === 'object' ? asset.uploadedBy?.name : null) ?? '—'}
                     </div>
                     {asset.status === 'rejected' && asset.rejectionReason ? (
                       <div className="tiny danger">Rejected: {asset.rejectionReason}</div>
@@ -311,7 +313,7 @@ export default function Media() {
               {preview.durationSec ? <FP_KeyValueRow label="Duration" value={fmtDuration(preview.durationSec)} /> : null}
               <FP_KeyValueRow
                 label="Uploaded by"
-                value={typeof preview.uploadedBy === 'object' ? preview.uploadedBy?.name : '—'}
+                value={preview.uploader?.name ?? (typeof preview.uploadedBy === 'object' ? preview.uploadedBy?.name : null) ?? '—'}
               />
               <FP_KeyValueRow label="URL" value={<span className="mono truncate url-cell">{preview.url}</span>} />
             </div>

@@ -71,7 +71,10 @@ const PtProfileScreen: React.FC = () => {
     phone: '',
     studio: '',
     rate: '',
+    since: '',
   });
+  const [certs, setCerts] = useState<Array<{ name: string; verified?: boolean }>>([]);
+  const [certInput, setCertInput] = useState('');
   const [formErrors, setFormErrors] = useState({ name: false, email: false });
 
   const coach = profile.data;
@@ -92,10 +95,20 @@ const PtProfileScreen: React.FC = () => {
       phone: coach?.phone ?? '',
       studio: coach?.studio ?? '',
       rate: coach?.rate ?? '',
+      since: coach?.since ?? '',
     });
+    setCerts((coach?.certs ?? []).map(c => ({ name: c.name, verified: c.verified })));
+    setCertInput('');
     setFormErrors({ name: false, email: false });
     setSheet('coach');
   }, [coach]);
+
+  const addCert = useCallback(() => {
+    const trimmed = certInput.trim();
+    if (!trimmed) return;
+    setCerts(prev => [...prev, { name: trimmed, verified: false }]);
+    setCertInput('');
+  }, [certInput]);
 
   const saveCoach = useCallback(async () => {
     const name = form.name.trim();
@@ -108,13 +121,15 @@ const PtProfileScreen: React.FC = () => {
 
     setSaving(true);
     try {
-      /* `PUT /trainer/profile` is strict and owns title/studio/rate; email + phone live on
+      /* `PUT /trainer/profile` is strict and owns title/studio/rate/since/certs; email + phone live on
          `PUT /profile`, so the sheet fans out to both. */
       const updated = await api.trainer.updateProfile({
         name,
         title: form.title.trim() || undefined,
         studio: form.studio.trim() || undefined,
         rate: form.rate.trim() || undefined,
+        since: form.since.trim() || undefined,
+        certs: certs.map(c => ({ name: c.name.trim(), verified: Boolean(c.verified) })).filter(c => c.name),
       });
       const contactChanged = email !== (coach?.email ?? '') || form.phone.trim() !== (coach?.phone ?? '');
       if (contactChanged) {
@@ -127,7 +142,7 @@ const PtProfileScreen: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [coach, form, patchUser, profile, t, toast]);
+  }, [certs, coach, form, patchUser, profile, t, toast]);
 
   /* -------------------------------- prefs --------------------------------- */
 
@@ -349,6 +364,45 @@ const PtProfileScreen: React.FC = () => {
                 />
               </View>
             </FP_Row>
+            <FP_Textbox
+              label={t('pt.profile.row_since')}
+              placeholder="2021"
+              keyboardType="number-pad"
+              value={form.since}
+              onChangeText={text => setForm(prev => ({ ...prev, since: text }))}
+            />
+            {certs.length > 0 ? (
+              <View style={styles.certsList}>
+                {certs.map((c, idx) => (
+                  <FP_ListItem
+                    key={`${c.name}-${idx}`}
+                    last={idx === certs.length - 1}
+                    title={c.name}
+                    right={
+                      <FP_PtTextButton
+                        k="common.cta_remove"
+                        onPress={() => setCerts(prev => prev.filter((_, i) => i !== idx))}
+                      />
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
+            <FP_Row gap={FP_SPACING.sm} align="flex-end" style={styles.sheetField}>
+              <View style={styles.grow}>
+                <FP_Textbox
+                  label={t('pt.profile.certs_title')}
+                  placeholder="e.g. NASM-CPT"
+                  value={certInput}
+                  onChangeText={setCertInput}
+                />
+              </View>
+              <FP_Button
+                variant="secondary"
+                title={t('pt.builder.cta_add')}
+                onPress={addCert}
+              />
+            </FP_Row>
             <FP_Button
               style={styles.sheetCta}
               loading={saving}
@@ -414,6 +468,7 @@ const styles = StyleSheet.create({
   availabilityItem: { paddingVertical: 0 },
   logout: { marginTop: FP_SPACING.xl },
   sheetField: { marginTop: FP_SPACING.lg },
+  certsList: { marginTop: FP_SPACING.md },
   sheetCta: { marginTop: FP_SPACING.xl },
   sheetCtaSecondary: { marginTop: FP_SPACING.md },
   grow: { flex: 1 },

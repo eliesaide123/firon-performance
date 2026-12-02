@@ -138,7 +138,7 @@ export const api = {
     map(query?: { platform?: string; locale?: string; group?: string; screen?: string }, o?: CallOptions): Promise<ContentMap> {
       return http.get<ContentMap>('/content', { query: { format: 'map', ...query } as Query, ...o });
     },
-    list(query?: { platform?: string; locale?: string; group?: string; screen?: string; type?: string; q?: string; page?: number; limit?: number }, o?: CallOptions): Promise<ClientProxyResult<ContentItem[]>> {
+    list(query?: { platform?: string; locale?: string; group?: string; screen?: string; type?: string; q?: string; includeUnpublished?: string | boolean; page?: number; limit?: number }, o?: CallOptions): Promise<ClientProxyResult<ContentItem[]>> {
       return http.getWithMeta<ContentItem[]>('/content', { query: { format: 'list', ...query } as Query, ...o });
     },
     groups(o?: CallOptions): Promise<ContentGroupSummary[]> {
@@ -153,7 +153,7 @@ export const api = {
     update(id: string, body: Partial<ContentItem>, o?: CallOptions): Promise<ContentItem> {
       return http.put<ContentItem>(`/content/${id}`, body, o);
     },
-    bulk(body: ContentBulkPatch, o?: CallOptions): Promise<{ updated: number; items: ContentItem[] }> {
+    bulk(body: ContentBulkPatch & { locale?: string }, o?: CallOptions): Promise<{ count: number; updated?: number; items: ContentItem[]; missing?: string[] }> {
       return http.patch('/content/bulk', body, o);
     },
     remove(id: string, o?: CallOptions): Promise<{ ok: true }> {

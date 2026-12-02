@@ -93,10 +93,12 @@ export default function Notifications() {
     queryFn: () => api.notifications.unreadCount(),
   });
 
-  /* Target picker — everyone, so an admin can aim at a client, a trainer or themselves. */
+  /* Target picker — admin-only, so trainers don't trigger a 403 on GET /users. */
+  const isAdmin = user?.role === 'admin';
   const usersQuery = useQuery({
     queryKey: qk.userList({ limit: 200, forTest: true }),
     queryFn: () => api.users.list({ limit: 200 }),
+    enabled: isAdmin,
   });
 
   const rows = listQuery.data?.data ?? [];
@@ -106,7 +108,7 @@ export default function Notifications() {
   const userOptions = useMemo(() => {
     const all = usersQuery.data?.data ?? [];
     return [
-      ...(user ? [{ value: user.id, label: `${user.name} (me · admin)` }] : []),
+      ...(user ? [{ value: user.id, label: `${user.name} (me · ${user.role})` }] : []),
       ...all
         .filter((u) => u.id !== user?.id)
         .map((u) => ({ value: u.id, label: `${u.name} · ${u.role} · ${u.email}` })),
@@ -269,65 +271,67 @@ export default function Notifications() {
         />
       </div>
 
-      <div className="grid grid--2 mt4">
-        <FP_Card>
-          <FP_CardHead
-            title="Send a test notification"
-            sub="One call, both channels: a socket event to every live device plus an FCM push."
-          />
-          <div className="col mt3">
-            <FP_Select
-              label="Target user"
-              value={form.userId}
-              onChange={set('userId')}
-              options={userOptions}
-              placeholder={usersQuery.isLoading ? 'Loading users…' : 'Myself'}
+      {isAdmin ? (
+        <div className="grid grid--2 mt4">
+          <FP_Card>
+            <FP_CardHead
+              title="Send a test notification"
+              sub="One call, both channels: a socket event to every live device plus an FCM push."
             />
-            <FP_Textbox label="Title" value={form.title} onChange={set('title')} maxLength={160} />
-            <FP_Textarea label="Body" value={form.body} onChange={set('body')} rows={3} maxLength={500} />
-            <div className="grid grid--form">
+            <div className="col mt3">
               <FP_Select
-                label="Type"
-                value={form.type}
-                onChange={set('type')}
-                options={TYPES}
+                label="Target user"
+                value={form.userId}
+                onChange={set('userId')}
+                options={userOptions}
+                placeholder={usersQuery.isLoading ? 'Loading users…' : 'Myself'}
               />
-              <FP_Select
-                label="Deep link (where a tap lands)"
-                value={form.deepLink}
-                onChange={set('deepLink')}
-                options={DEEP_LINKS}
-              />
+              <FP_Textbox label="Title" value={form.title} onChange={set('title')} maxLength={160} />
+              <FP_Textarea label="Body" value={form.body} onChange={set('body')} rows={3} maxLength={500} />
+              <div className="grid grid--form">
+                <FP_Select
+                  label="Type"
+                  value={form.type}
+                  onChange={set('type')}
+                  options={TYPES}
+                />
+                <FP_Select
+                  label="Deep link (where a tap lands)"
+                  value={form.deepLink}
+                  onChange={set('deepLink')}
+                  options={DEEP_LINKS}
+                />
+              </div>
+              <div className="row between mt2">
+                <span className="muted tiny">
+                  The target sees it instantly if the app is open, and as a push if it is not.
+                </span>
+                <FP_Button icon={Send} loading={sendTest.isPending} onPress={submit}>Send</FP_Button>
+              </div>
             </div>
-            <div className="row between mt2">
-              <span className="muted tiny">
-                The target sees it instantly if the app is open, and as a push if it is not.
-              </span>
-              <FP_Button icon={Send} loading={sendTest.isPending} onPress={submit}>Send</FP_Button>
-            </div>
-          </div>
-        </FP_Card>
+          </FP_Card>
 
-        <FP_Card>
-          <FP_CardHead title="Last send" sub="What the server did with it" />
-          {result ? (
-            <div className="mt3">
-              <FP_KeyValueRow label="Delivered to" value={`${result.target?.name ?? '—'} · ${result.target?.role ?? ''}`} />
-              <FP_KeyValueRow label="Live sockets reached" value={String(result.socketsReached ?? 0)} />
-              <FP_KeyValueRow label="Socket event" value={result.socketEmitted ? 'notification:new emitted' : 'not emitted'} />
-              <FP_KeyValueRow label="FCM push" value={result.pushEnabled ? 'enabled' : 'not configured (socket only)'} />
-              <FP_KeyValueRow label="Deep link" value={result.notification?.deepLink ?? '—'} />
-              <FP_KeyValueRow label="Notification id" value={result.notification?.id ?? '—'} />
-            </div>
-          ) : (
-            <FP_EmptyState
-              icon={Send}
-              title="Nothing sent yet"
-              message="Pick a user and send one — the result lands here, and in their app instantly."
-            />
-          )}
-        </FP_Card>
-      </div>
+          <FP_Card>
+            <FP_CardHead title="Last send" sub="What the server did with it" />
+            {result ? (
+              <div className="mt3">
+                <FP_KeyValueRow label="Delivered to" value={`${result.target?.name ?? '—'} · ${result.target?.role ?? ''}`} />
+                <FP_KeyValueRow label="Live sockets reached" value={String(result.socketsReached ?? 0)} />
+                <FP_KeyValueRow label="Socket event" value={result.socketEmitted ? 'notification:new emitted' : 'not emitted'} />
+                <FP_KeyValueRow label="FCM push" value={result.pushEnabled ? 'enabled' : 'not configured (socket only)'} />
+                <FP_KeyValueRow label="Deep link" value={result.notification?.deepLink ?? '—'} />
+                <FP_KeyValueRow label="Notification id" value={result.notification?.id ?? '—'} />
+              </div>
+            ) : (
+              <FP_EmptyState
+                icon={Send}
+                title="Nothing sent yet"
+                message="Pick a user and send one — the result lands here, and in their app instantly."
+              />
+            )}
+          </FP_Card>
+        </div>
+      ) : null}
 
       <div className="toolbar mt4">
         <FP_Segmented

@@ -54,6 +54,7 @@ import { fpFirstName, fpGroupNumber, fpPositiveInt } from './ptUtils';
 type BuilderKind = 'train' | 'diet';
 const KINDS: readonly BuilderKind[] = ['train', 'diet'] as const;
 const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Snack', 'Pre-workout', 'Dinner'] as const;
+const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
 /** The server sends `meals` (a count) where the shared DTO names `mealCount`. */
 type RosterDietSummary = NonNullable<RosterEntry['dietPlanSummary']> & { meals?: number };
@@ -64,11 +65,73 @@ interface MealDraft {
   kcal: number;
 }
 
+interface PickedExercise {
+  exerciseId?: string;
+  name: string;
+  prescription?: string;
+  sets?: number;
+  reps?: number;
+  weightKg?: number;
+}
+
+interface DayDraft {
+  dayIndex: number;
+  dayLabel: (typeof DAY_LABELS)[number];
+  title: string;
+  durationMin: string;
+  exercises: PickedExercise[];
+}
+
+function fpEmptyDays(): DayDraft[] {
+  return DAY_LABELS.map((dayLabel, dayIndex) => ({
+    dayIndex,
+    dayLabel,
+    title: '',
+    durationMin: '',
+    exercises: [],
+  }));
+}
+
+function fpCloneDays(days: DayDraft[]): DayDraft[] {
+  return days.map(d => ({ ...d, exercises: d.exercises.map(e => ({ ...e })) }));
+}
+
+function fpDaysFromTraining(plan: TrainingPlan | null | undefined): DayDraft[] {
+  const base = fpEmptyDays();
+  for (const d of plan?.days ?? []) {
+    const idx = d.dayIndex >= 0 && d.dayIndex < 7 ? d.dayIndex : -1;
+    if (idx < 0) continue;
+    base[idx] = {
+      dayIndex: idx,
+      dayLabel: DAY_LABELS[idx],
+      title: d.title ?? '',
+      durationMin: d.durationMin ? String(d.durationMin) : '',
+      exercises: (d.exercises ?? []).map(e => ({
+        exerciseId: e.exerciseId ?? undefined,
+        name: e.name,
+        prescription: e.prescription ?? undefined,
+        sets: e.sets ?? undefined,
+        reps: e.reps ?? undefined,
+        weightKg: e.weightKg ?? undefined,
+      })),
+    };
+  }
+  return base;
+}
+
+function fpFirstActiveDay(days: DayDraft[]): number {
+  const first = days.find(d => d.exercises.length > 0 || d.title.trim().length > 0);
+  return first ? first.dayIndex : 0;
+}
+
 interface ClientDraft {
   /** training */
   programName: string;
+  weekNumber: string;
   startFrom: 'template' | 'blank';
-  picked: string[];
+  days: DayDraft[];
+  templateDays: DayDraft[];
+  activeDayIndex: number;
   /** diet — numbers stay strings while the trainer types */
   planName: string;
   kcal: string;
@@ -79,13 +142,14 @@ interface ClientDraft {
   /** `syncBuilderFields` fallbacks: what the plan said before this editing session */
   seed: {
     programName: string;
+    weekNumber: number;
     planName: string;
     kcal: number;
     protein: number;
     carbs: number;
     fat: number;
   };
-  /** meals only exist on the detail payload, so they are filled in a second pass */
+  /** meals + training days only exist on the detail payload, so they are filled in a second pass */
   mealsSeeded: boolean;
 }
 
@@ -93,6 +157,7 @@ function fpMakeDraft(entry: RosterEntry): ClientDraft {
   const diet = (entry.dietPlanSummary ?? null) as RosterDietSummary | null;
   const seed = {
     programName: entry.planLabel ?? '',
+    weekNumber: 0,
     planName: diet?.name ?? '',
     kcal: diet?.kcal ?? 0,
     protein: diet?.protein ?? 0,
@@ -101,8 +166,11 @@ function fpMakeDraft(entry: RosterEntry): ClientDraft {
   };
   return {
     programName: seed.programName,
+    weekNumber: '1',
     startFrom: 'template',
-    picked: [],
+    days: fpEmptyDays(),
+    templateDays: fpEmptyDays(),
+    activeDayIndex: 0,
     planName: seed.planName,
     kcal: seed.kcal ? String(seed.kcal) : '',
     protein: seed.protein ? String(seed.protein) : '',
@@ -114,9 +182,10 @@ function fpMakeDraft(entry: RosterEntry): ClientDraft {
   };
 }
 
-/** Second seeding pass: the real meal rows only arrive with `GET /clients/:id`. */
+/** Second seeding pass: the real meal rows & training days only arrive with `GET /clients/:id`. */
 function fpSeedMeals(draft: ClientDraft, detail: ClientDetail): ClientDraft {
   const plan = detail.dietPlan;
+  const currentWeek = detail.trainingPlan?.weekNumber ?? 0;
   const seed = {
     ...draft.seed,
     planName: plan?.name ?? draft.seed.planName,
@@ -125,10 +194,19 @@ function fpSeedMeals(draft: ClientDraft, detail: ClientDetail): ClientDraft {
     carbs: plan?.carbs ?? draft.seed.carbs,
     fat: plan?.fat ?? draft.seed.fat,
     programName: detail.trainingPlan?.name ?? draft.seed.programName,
+    weekNumber: currentWeek,
   };
+  const templateDays = fpDaysFromTraining(detail.trainingPlan);
+  const hasEditedDays = draft.days.some(d => d.exercises.length > 0 || d.title.trim().length > 0);
+  const nextDays =
+    draft.startFrom === 'template' && !hasEditedDays ? fpCloneDays(templateDays) : draft.days;
   return {
     ...draft,
     seed,
+    weekNumber: String(currentWeek + 1),
+    templateDays,
+    days: nextDays,
+    activeDayIndex: hasEditedDays ? draft.activeDayIndex : fpFirstActiveDay(nextDays),
     mealsSeeded: true,
     meals: (plan?.meals ?? []).map(m => ({ slot: m.slot, food: m.food, kcal: m.kcal })),
   };
@@ -368,6 +446,36 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
 
   /* -------------------------------- assign -------------------------------- */
 
+  const patchActiveDay = useCallback(
+    (patch: Partial<DayDraft>) => {
+      if (!draft) return;
+      patchDraft({
+        days: draft.days.map(d =>
+          d.dayIndex === draft.activeDayIndex ? { ...d, ...patch } : d,
+        ),
+      });
+    },
+    [draft, patchDraft],
+  );
+
+  const toggleDayExercise = useCallback(
+    (exercise: Exercise) => {
+      if (!draft) return;
+      const day = draft.days[draft.activeDayIndex];
+      if (!day) return;
+      const exists = day.exercises.some(
+        e => (e.exerciseId && e.exerciseId === exercise.id) || e.name === exercise.name,
+      );
+      const nextExercises = exists
+        ? day.exercises.filter(
+            e => !((e.exerciseId && e.exerciseId === exercise.id) || e.name === exercise.name),
+          )
+        : [...day.exercises, { exerciseId: exercise.id, name: exercise.name }];
+      patchActiveDay({ exercises: nextExercises });
+    },
+    [draft, patchActiveDay],
+  );
+
   const assignTraining = useCallback(async () => {
     if (!draft || !clientId) {
       return;
@@ -377,31 +485,61 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
       toast(t('pt.builder.err_needs_name'));
       return;
     }
-    const chosen = (library.data ?? []).filter(e => draft.picked.includes(e.id));
-    /**
-     * The builder collects only what the prototype collected; the server's `normaliseDays()` +
-     * `ensureCurrentDay()` fill the day defaults, so this is a deliberate partial payload.
-     */
-    const days = [
-      {
-        dayIndex: 0,
-        dayLabel: 'Mon',
-        title: name,
-        exercises: chosen.map((e, i) => ({ exerciseId: e.id, name: e.name, order: i })),
-      },
-    ] as unknown as TrainingPlan['days'];
+    const emptyTitledDay = draft.days.find(
+      d => d.exercises.length === 0 && (d.title.trim().length > 0 || d.durationMin.trim().length > 0),
+    );
+    if (emptyTitledDay) {
+      toast(`Add at least one exercise to ${emptyTitledDay.dayLabel}`);
+      return;
+    }
+    const populated = draft.days.filter(d => d.exercises.length > 0);
+    if (populated.length === 0) {
+      toast('Add at least one exercise to a day');
+      return;
+    }
+    const days = populated.map(d => {
+      const duration = parseInt(d.durationMin, 10);
+      return {
+        dayIndex: d.dayIndex,
+        dayLabel: d.dayLabel,
+        title: d.title.trim() || `${d.dayLabel} · ${name}`,
+        ...(Number.isFinite(duration) && duration > 0 ? { durationMin: duration } : {}),
+        exercises: d.exercises.map((e, i) => ({
+          ...(e.exerciseId ? { exerciseId: e.exerciseId } : {}),
+          name: e.name,
+          ...(e.prescription ? { prescription: e.prescription } : {}),
+          ...(e.sets !== undefined ? { sets: e.sets } : {}),
+          ...(e.reps !== undefined ? { reps: e.reps } : {}),
+          ...(e.weightKg !== undefined ? { weightKg: e.weightKg } : {}),
+          order: i,
+        })),
+      };
+    }) as unknown as TrainingPlan['days'];
+
+    const parsedWeek = parseInt(draft.weekNumber, 10);
+    const weekNumber = Number.isFinite(parsedWeek) && parsedWeek > 0 ? parsedWeek : undefined;
 
     setAssigning(true);
     try {
-      const plan = await api.plans.createTraining({ clientId, name, days });
+      const plan = await api.plans.createTraining({
+        clientId,
+        name,
+        ...(weekNumber !== undefined ? { weekNumber } : {}),
+        days,
+      });
       await api.plans.assignTraining(plan.id);
       queryCache.invalidate(QK.roster, QK.clientDetail(clientId), QK.trainingFor(clientId));
-      patchDraft({ seed: { ...draft.seed, programName: name }, picked: [] });
+      const nextSeedWeek = weekNumber ?? draft.seed.weekNumber;
+      patchDraft({
+        seed: { ...draft.seed, programName: name, weekNumber: nextSeedWeek },
+        weekNumber: String(nextSeedWeek + 1),
+        templateDays: fpCloneDays(draft.days),
+      });
       toast(t('pt.builder.toast_train_assigned', { first }));
     } finally {
       setAssigning(false);
     }
-  }, [clientId, draft, first, library.data, patchDraft, t, toast]);
+  }, [clientId, draft, first, patchDraft, t, toast]);
 
   const assignDiet = useCallback(async () => {
     if (!draft || !clientId) {
@@ -507,26 +645,82 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
 
       {kind === 'train' ? (
         <>
-          <FP_Textbox
-            label={t('pt.builder.program_label')}
-            placeholder={t('pt.builder.program_ph')}
-            value={draft.programName}
-            onChangeText={text => patchDraft({ programName: text })}
-          />
+          <FP_Row gap={FP_SPACING.sm} style={styles.dayFields}>
+            <FP_Textbox
+              containerStyle={styles.dayTitleField}
+              label={t('pt.builder.program_label')}
+              placeholder={t('pt.builder.program_ph')}
+              value={draft.programName}
+              onChangeText={text => patchDraft({ programName: text })}
+            />
+            <FP_Textbox
+              containerStyle={styles.dayMinField}
+              label="Week #"
+              placeholder="1"
+              keyboardType="number-pad"
+              value={draft.weekNumber}
+              onChangeText={text => patchDraft({ weekNumber: text })}
+            />
+          </FP_Row>
 
           <FP_CmsText k="pt.builder.start_from" variant="label" style={styles.startFromLabel} />
           <FP_ChipScroll style={styles.chipsTight}>
             <FP_Chip
               label={t('pt.builder.start_template')}
               active={draft.startFrom === 'template'}
-              onPress={() => patchDraft({ startFrom: 'template' })}
+              onPress={() => {
+                const nextDays = fpCloneDays(draft.templateDays);
+                patchDraft({
+                  startFrom: 'template',
+                  days: nextDays,
+                  activeDayIndex: fpFirstActiveDay(nextDays),
+                });
+              }}
             />
             <FP_Chip
               label={t('pt.builder.start_blank')}
               active={draft.startFrom === 'blank'}
-              onPress={() => patchDraft({ startFrom: 'blank' })}
+              onPress={() =>
+                patchDraft({
+                  startFrom: 'blank',
+                  days: fpEmptyDays(),
+                  activeDayIndex: 0,
+                })
+              }
             />
           </FP_ChipScroll>
+
+          <FP_ChipScroll style={styles.chips}>
+            {draft.days.map(day => {
+              const count = day.exercises.length;
+              return (
+                <FP_Chip
+                  key={day.dayIndex}
+                  label={count > 0 ? `${day.dayLabel} (${count})` : day.dayLabel}
+                  active={draft.activeDayIndex === day.dayIndex}
+                  onPress={() => patchDraft({ activeDayIndex: day.dayIndex })}
+                />
+              );
+            })}
+          </FP_ChipScroll>
+
+          <FP_Row gap={FP_SPACING.sm} style={styles.dayFields}>
+            <FP_Textbox
+              containerStyle={styles.dayTitleField}
+              label={`${draft.days[draft.activeDayIndex]?.dayLabel ?? 'Mon'} title`}
+              placeholder="e.g. Lower Body"
+              value={draft.days[draft.activeDayIndex]?.title ?? ''}
+              onChangeText={text => patchActiveDay({ title: text })}
+            />
+            <FP_Textbox
+              containerStyle={styles.dayMinField}
+              label="Min"
+              placeholder="45"
+              keyboardType="number-pad"
+              value={draft.days[draft.activeDayIndex]?.durationMin ?? ''}
+              onChangeText={text => patchActiveDay({ durationMin: text })}
+            />
+          </FP_Row>
 
           <FP_PtSectionHead k="pt.builder.library_title" />
           <FP_SearchInput
@@ -557,7 +751,12 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
           ) : (
             <View style={styles.block}>
               {(library.data ?? []).map((exercise, index, all) => {
-                const added = draft.picked.includes(exercise.id);
+                const activeDay = draft.days[draft.activeDayIndex];
+                const added = (activeDay?.exercises ?? []).some(
+                  e =>
+                    (e.exerciseId && e.exerciseId === exercise.id) ||
+                    e.name === exercise.name,
+                );
                 return (
                   <FP_ListItem
                     key={exercise.id}
@@ -572,13 +771,7 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
                         small
                         active={added}
                         label={t(added ? 'pt.builder.cta_added' : 'pt.builder.cta_add')}
-                        onPress={() =>
-                          patchDraft({
-                            picked: added
-                              ? draft.picked.filter(id => id !== exercise.id)
-                              : [...draft.picked, exercise.id],
-                          })
-                        }
+                        onPress={() => toggleDayExercise(exercise)}
                       />
                     }
                   />
@@ -590,6 +783,15 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
           <FP_Button
             style={styles.cta}
             loading={assigning}
+            disabled={
+              assigning ||
+              !draft.days.some(d => d.exercises.length > 0) ||
+              draft.days.some(
+                d =>
+                  d.exercises.length === 0 &&
+                  (d.title.trim().length > 0 || d.durationMin.trim().length > 0),
+              )
+            }
             title={t('pt.builder.cta_assign_train', { first })}
             onPress={assignTraining}
           />
@@ -763,6 +965,9 @@ const styles = StyleSheet.create({
   seg: { marginTop: FP_SPACING.md },
   firstField: { marginTop: 18 },
   startFromLabel: { marginTop: FP_SPACING.xl, fontWeight: '700' },
+  dayFields: { marginTop: FP_SPACING.md },
+  dayTitleField: { flex: 2, marginTop: 0 },
+  dayMinField: { flex: 1, marginTop: 0 },
   search: { marginTop: FP_SPACING.sm },
   block: { marginTop: FP_SPACING.md },
   rowSkeleton: { marginTop: FP_SPACING.sm },

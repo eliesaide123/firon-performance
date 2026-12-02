@@ -141,7 +141,7 @@ export const VideosScreen: React.FC = () => {
         setOpenVideo(null);
       }
       toast(t(resuming ? 'videos.toast_resuming' : 'videos.toast_playing', { title: video.title }));
-      if (isGuest) {
+      if (isGuest || video.videoUrl) {
         return;
       }
       const nextProgress = resuming ? video.progress : 0.05;
@@ -228,6 +228,7 @@ export const VideosScreen: React.FC = () => {
         favoriteBusy={favBusy}
         onClose={() => setOpenVideo(null)}
         onStart={startVideo}
+        onProgress={(video, progress) => patchVideo({ ...video, progress })}
         onToggleFavorite={toggleFavorite}
       />
     </FP_Screen>

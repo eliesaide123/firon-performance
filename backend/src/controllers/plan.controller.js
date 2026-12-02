@@ -5,6 +5,7 @@ const ApiError = require('../utils/ApiError');
 const { ok, created } = require('../utils/respond');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { todayKey } = require('../utils/text');
+const { absoluteUrl } = require('../utils/urls');
 const planService = require('../services/planService');
 const accessService = require('../services/accessService');
 const notificationService = require('../services/notificationService');
@@ -13,7 +14,7 @@ const logger = require('../utils/logger');
 
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-function serialiseTraining(plan) {
+function serialiseTraining(plan, req = null) {
   const o = typeof plan.toJSON === 'function' ? plan.toJSON() : { ...plan };
   if (o._id && !o.id) { o.id = String(o._id); delete o._id; }
   delete o.__v;
@@ -22,7 +23,24 @@ function serialiseTraining(plan) {
     .sort((a, b) => a.dayIndex - b.dayIndex)
     .map((d) => ({
       ...d,
-      exercises: (d.exercises || []).map((e) => ({ ...e, prescription: planService.prescriptionOf(e) })),
+      exercises: (d.exercises || []).map((e) => {
+        const out = { ...e, prescription: planService.prescriptionOf(e) };
+        if (out.exerciseId && typeof out.exerciseId === 'object') {
+          const exDoc = out.exerciseId;
+          const media = exDoc.demoMediaId && typeof exDoc.demoMediaId === 'object'
+            ? exDoc.demoMediaId
+            : null;
+          if (media && media.url) {
+            out.demoUrl = absoluteUrl(req, media.url);
+            if (media.thumbnailUrl) out.demoThumbnailUrl = absoluteUrl(req, media.thumbnailUrl);
+          }
+          if (!out.notes && Array.isArray(exDoc.cues) && exDoc.cues[0]) {
+            out.notes = exDoc.cues[0];
+          }
+          out.exerciseId = String(exDoc._id || exDoc.id);
+        }
+        return out;
+      }),
       doneCount: (d.exercises || []).filter((e) => e.done).length,
       total: (d.exercises || []).length,
     }));
@@ -30,8 +48,10 @@ function serialiseTraining(plan) {
   o.doneDays = o.days.filter((d) => d.status === 'done').length;
   o.totalDays = o.days.length;
   o.planLabel = planService.planLabel(o);
-  const cur = planService.currentDay(o);
-  o.currentDayIndex = cur ? cur.dayIndex : null;
+  // Array index into `o.days` (matches TrainingPlan virtual & mobile `days[currentDayIndex]`),
+  // NOT weekday `dayIndex` (0..6), which breaks sparse plans like Mon/Tue/Fri.
+  const curPos = o.days.findIndex((d) => d.status === 'now');
+  o.currentDayIndex = curPos >= 0 ? curPos : (o.days.length ? o.days.length - 1 : -1);
   if (o.clientId && typeof o.clientId === 'object') {
     o.client = { id: String(o.clientId._id || o.clientId.id), name: o.clientId.name };
     o.clientId = o.client.id;
@@ -74,6 +94,15 @@ const POP = [
   { path: 'trainerId', select: 'name email avatarUrl' },
 ];
 
+const TRAINING_POP = [
+  ...POP,
+  {
+    path: 'days.exercises.exerciseId',
+    select: 'name cues demoMediaId demoDurationLabel',
+    populate: { path: 'demoMediaId', select: 'url thumbnailUrl durationSec status' },
+  },
+];
+
 /** Normalises the incoming `days` array (fills dayLabel, orders exercises). */
 function normaliseDays(days = []) {
   return days.map((d) => ({
@@ -107,9 +136,9 @@ exports.myTraining = asyncHandler(async (req, res) => {
   const { TrainingPlan } = require('../models');
   const plan = await TrainingPlan.findOne({ clientId: req.user._id, status: 'active' })
     .sort({ assignedAt: -1, updatedAt: -1 })
-    .populate(POP);
+    .populate(TRAINING_POP);
   if (!plan) return ok(res, null, { hasPlan: false });
-  return ok(res, serialiseTraining(plan), { hasPlan: true });
+  return ok(res, serialiseTraining(plan, req), { hasPlan: true });
 });
 
 /* GET /api/plans/training?clientId= */
@@ -132,18 +161,18 @@ exports.listTraining = asyncHandler(async (req, res) => {
   if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
 
   const [rows, total] = await Promise.all([
-    TrainingPlan.find(filter).populate(POP).sort({ updatedAt: -1 }).skip(skip).limit(limit),
+    TrainingPlan.find(filter).populate(TRAINING_POP).sort({ updatedAt: -1 }).skip(skip).limit(limit),
     TrainingPlan.countDocuments(filter),
   ]);
-  return ok(res, rows.map(serialiseTraining), pageMeta({ page, limit }, total));
+  return ok(res, rows.map((r) => serialiseTraining(r, req)), pageMeta({ page, limit }, total));
 });
 
 /* GET /api/plans/training/:id */
 exports.getTraining = asyncHandler(async (req, res) => {
   const { TrainingPlan } = require('../models');
-  const plan = await TrainingPlan.findById(req.params.id).populate(POP);
+  const plan = await TrainingPlan.findById(req.params.id).populate(TRAINING_POP);
   accessService.assertPlanAccess(req.user, plan, 'read');
-  return ok(res, serialiseTraining(plan));
+  return ok(res, serialiseTraining(plan, req));
 });
 
 /* POST /api/plans/training (trainer/admin) */
@@ -161,9 +190,9 @@ exports.createTraining = asyncHandler(async (req, res) => {
     days,
     assignedAt: req.body.status === 'active' ? new Date() : undefined,
   });
-  await plan.populate(POP);
+  await plan.populate(TRAINING_POP);
 
-  const payload = serialiseTraining(plan);
+  const payload = serialiseTraining(plan, req);
   if (plan.status === 'active') await announceAssignment(req, 'training', plan, payload, client);
   else emitToCoach(payload.trainerId, 'plan:updated', { kind: 'training', plan: payload });
 
@@ -183,9 +212,9 @@ exports.updateTraining = asyncHandler(async (req, res) => {
   });
   if (!wasActive && plan.status === 'active' && !plan.assignedAt) plan.assignedAt = new Date();
   await plan.save();
-  await plan.populate(POP);
+  await plan.populate(TRAINING_POP);
 
-  const payload = serialiseTraining(plan);
+  const payload = serialiseTraining(plan, req);
   if (!wasActive && plan.status === 'active') {
     const client = await accessService.loadClientFor(req.user, plan.clientId);
     await announceAssignment(req, 'training', plan, payload, client);
@@ -220,9 +249,9 @@ exports.assignTraining = asyncHandler(async (req, res) => {
   plan.assignedAt = new Date();
   plan.days = ensureCurrentDay(plan.days);
   await plan.save();
-  await plan.populate(POP);
+  await plan.populate(TRAINING_POP);
 
-  const payload = serialiseTraining(plan);
+  const payload = serialiseTraining(plan, req);
   await announceAssignment(req, 'training', plan, payload, client);
   return ok(res, payload);
 });
@@ -300,6 +329,26 @@ exports.completeDay = asyncHandler(async (req, res) => {
   if (!day) throw new ApiError(404, 'DAY_NOT_FOUND', `Day ${dayIndex} is not in this plan`);
   if (day.locked) throw new ApiError(403, 'DAY_LOCKED', 'That day is locked — it unlocks on schedule');
 
+  // Idempotent guard: never create duplicate SessionRecord / WorkoutLog rows if already completed.
+  if (day.status === 'done') {
+    await plan.populate(TRAINING_POP);
+    const payload = serialiseTraining(plan, req);
+    return ok(res, {
+      plan: payload,
+      session: null,
+      completedDay: {
+        dayIndex,
+        title: day.title,
+        durationMin: day.durationMin || 0,
+        exercises: day.exercises.length,
+      },
+      nextDay: null,
+      adherencePct: payload.adherencePct,
+      weekSessions: { done: payload.doneDays, total: payload.totalDays },
+      alreadyCompleted: true,
+    });
+  }
+
   const body = req.body || {};
   const now = new Date();
   const durationMin = body.durationMin || day.durationMin || 0;
@@ -325,9 +374,11 @@ exports.completeDay = asyncHandler(async (req, res) => {
     status: 'completed',
   });
 
-  if (day.exercises.length) {
+  // Exercises logged via `logExercise` already have a WorkoutLog row — skip them to avoid duplicates.
+  const planExercisesToLog = day.exercises.filter((e) => !e.loggedByClient);
+  if (planExercisesToLog.length) {
     await WorkoutLog.insertMany(
-      day.exercises.map((e) => ({
+      planExercisesToLog.map((e) => ({
         userId: plan.clientId,
         trainingPlanId: plan._id,
         dayIndex,
@@ -337,7 +388,7 @@ exports.completeDay = asyncHandler(async (req, res) => {
         reps: e.reps,
         weightKg: e.weightKg,
         notes: e.notes,
-        source: e.loggedByClient ? 'manual' : 'plan',
+        source: 'plan',
         completed: true,
         durationMin,
       })),
@@ -345,8 +396,9 @@ exports.completeDay = asyncHandler(async (req, res) => {
     );
   }
 
+  await plan.populate(TRAINING_POP);
   const adherence = planService.adherencePct(plan);
-  const payload = serialiseTraining(plan);
+  const payload = serialiseTraining(plan, req);
   const clientName = req.user.name;
 
   emitToCoach(plan.trainerId, 'session:completed', {
@@ -397,6 +449,7 @@ exports.logExercise = asyncHandler(async (req, res) => {
   const dayIndex = Number(req.params.dayIndex);
   const day = plan.days.find((d) => d.dayIndex === dayIndex);
   if (!day) throw new ApiError(404, 'DAY_NOT_FOUND', `Day ${dayIndex} is not in this plan`);
+  if (day.locked) throw new ApiError(403, 'DAY_LOCKED', 'That day is locked — it unlocks on schedule');
 
   const b = req.body;
   const entry = {
@@ -608,7 +661,9 @@ exports.toggleMeal = asyncHandler(async (req, res) => {
   accessService.assertIsPlanClient(req.user, plan);
 
   const index = Number(req.params.index);
-  const meal = plan.meals[index];
+  // Match `GET /nutrition/today`, which sorts plan meals by `order` before indexing.
+  const orderedMeals = [...(plan.meals || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+  const meal = orderedMeals[index];
   if (!meal) throw new ApiError(404, 'MEAL_NOT_FOUND', `Meal ${index} is not in this plan`);
 
   const date = todayKey();

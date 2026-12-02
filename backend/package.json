@@ -11,6 +11,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed": "node src/seed/index.js",
+    "seed:admin": "node src/seed/adminOnly.js",
     "seed:content": "node src/seed/index.js --content-only",
     "sync:videos": "node src/scripts/syncLocalVideos.js",
     "lint": "eslint src"

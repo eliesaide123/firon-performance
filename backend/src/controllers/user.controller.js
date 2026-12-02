@@ -297,8 +297,23 @@ exports.remove = asyncHandler(async (req, res) => {
   const trainerId = idOf(user.clientProfile && user.clientProfile.trainerId);
   if (user.role === 'client' && trainerId) emitToCoach(trainerId, 'roster:updated', { trainerId });
 
-  logger.info({ userId: String(user._id), by: String(req.user._id) }, '[users] soft-deleted');
-  return ok(res, { deleted: true, softDeleted: true, id: String(user._id), isActive: false });
+  const disconnected = await disconnectUser(user._id, 'account:deactivated', {
+    userId: String(user._id),
+    reason: 'deactivated',
+    at: new Date().toISOString(),
+  });
+
+  logger.info(
+    { userId: String(user._id), by: String(req.user._id), socketsDisconnected: disconnected },
+    '[users] soft-deleted',
+  );
+  return ok(res, {
+    deleted: true,
+    softDeleted: true,
+    id: String(user._id),
+    isActive: false,
+    socketsDisconnected: disconnected,
+  });
 });
 
 /* -------------------------------------------------------- helpers */

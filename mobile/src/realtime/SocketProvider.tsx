@@ -126,6 +126,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     on('video:updated', refreshLibrary);
     on('video:deleted', refreshLibrary);
     on('category:changed', refreshLibrary);
+    on('exercise:changed', () => {
+      queryCache.invalidatePrefix('exercises:');
+      queryCache.invalidate(QK.trainingPlan, 'train.presets');
+    });
 
     /* ---- account state ---- */
     // An admin deactivated this account. The server pushes this immediately and then drops the

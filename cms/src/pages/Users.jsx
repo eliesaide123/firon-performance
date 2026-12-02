@@ -31,7 +31,10 @@ import {
 
 const ROLE_TONE = { admin: 'danger', trainer: 'pt', client: 'muted' };
 
-const EMPTY_CREATE = { name: '', email: '', phone: '', password: '', role: 'client', locale: 'en', trainerId: '' };
+const EMPTY_CREATE = {
+  name: '', email: '', phone: '', password: '', role: 'client', locale: 'en', trainerId: '',
+  trainerTitle: '', trainerStudio: '', trainerRate: '', trainerSince: '', trainerCerts: [],
+};
 
 /** Only the fields `PUT /users/:id` accepts (the validator is `.strict()` and has no `role`). */
 const editableOf = (user) => ({
@@ -43,7 +46,98 @@ const editableOf = (user) => ({
   // Clients only. Kept in form state so the Edit modal can reassign a coach in place rather
   // than forcing the admin out to the detail drawer.
   trainerId: user?.clientProfile?.trainerId ?? '',
+  // Trainers only.
+  trainerTitle: user?.trainerProfile?.title ?? '',
+  trainerStudio: user?.trainerProfile?.studio ?? '',
+  trainerRate: user?.trainerProfile?.rate ?? '',
+  trainerSince: user?.trainerProfile?.since ?? '',
+  trainerCerts: (user?.trainerProfile?.certs ?? []).map((c) => ({
+    name: c.name ?? '',
+    verified: Boolean(c.verified),
+  })),
 });
+
+function buildTrainerProfile(form) {
+  const certs = (form.trainerCerts ?? [])
+    .map((c) => ({ name: String(c.name || '').trim(), verified: Boolean(c.verified) }))
+    .filter((c) => c.name.length > 0);
+  return {
+    title: form.trainerTitle.trim() || undefined,
+    studio: form.trainerStudio.trim() || undefined,
+    rate: form.trainerRate.trim() || undefined,
+    since: form.trainerSince.trim() || undefined,
+    certs,
+  };
+}
+
+function TrainerFields({ form, setForm }) {
+  const [certName, setCertName] = useState('');
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
+
+  const addCert = () => {
+    const trimmed = certName.trim();
+    if (!trimmed) return;
+    setForm((f) => ({
+      ...f,
+      trainerCerts: [...(f.trainerCerts ?? []), { name: trimmed, verified: true }],
+    }));
+    setCertName('');
+  };
+
+  return (
+    <div className="mt4">
+      <div className="strong mb2">Trainer profile</div>
+      <div className="grid grid--form">
+        <FP_Textbox label="Title" value={form.trainerTitle} onChange={set('trainerTitle')} placeholder="Head Coach · Strength" />
+        <FP_Textbox label="Studio" value={form.trainerStudio} onChange={set('trainerStudio')} placeholder="Studio 2 · Beirut" />
+        <FP_Textbox label="Rate" value={form.trainerRate} onChange={set('trainerRate')} placeholder="$45 / session" />
+        <FP_Textbox label="Coaching since" value={form.trainerSince} onChange={set('trainerSince')} placeholder="2021" maxLength={20} />
+      </div>
+
+      <div className="mt3">
+        <div className="tiny muted mb2">Certifications</div>
+        {(form.trainerCerts ?? []).length ? (
+          <div className="col mb2" style={{ gap: 6 }}>
+            {form.trainerCerts.map((c, idx) => (
+              <div key={`${c.name}-${idx}`} className="row between" style={{ gap: 8 }}>
+                <span className="grow">{c.name}</span>
+                <FP_Switch
+                  checked={Boolean(c.verified)}
+                  onChange={(v) => setForm((f) => ({
+                    ...f,
+                    trainerCerts: f.trainerCerts.map((x, i) => (i === idx ? { ...x, verified: v } : x)),
+                  }))}
+                  label={c.verified ? 'Verified' : 'Unverified'}
+                />
+                <FP_Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => setForm((f) => ({
+                    ...f,
+                    trainerCerts: f.trainerCerts.filter((_, i) => i !== idx),
+                  }))}
+                >
+                  Remove
+                </FP_Button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+          <div className="grow">
+            <FP_Textbox
+              label="Add certification"
+              value={certName}
+              onChange={(e) => setCertName(e.target.value)}
+              placeholder="e.g. NASM-CPT"
+            />
+          </div>
+          <FP_Button variant="secondary" onPress={addCert}>Add</FP_Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Read inline messages off an FPError, falling back to a form-level line. */
 function inlineErrors(err) {
@@ -76,6 +170,9 @@ function CreateUserForm({ open, onClose, onSave, saving, trainers, errors, formE
       locale: form.locale || undefined,
       ...(form.role === 'client' && form.trainerId
         ? { clientProfile: { trainerId: form.trainerId } }
+        : {}),
+      ...(form.role === 'trainer'
+        ? { trainerProfile: buildTrainerProfile(form) }
         : {}),
     });
   };
@@ -119,6 +216,8 @@ function CreateUserForm({ open, onClose, onSave, saving, trainers, errors, formE
         ) : null}
       </div>
 
+      {form.role === 'trainer' ? <TrainerFields form={form} setForm={setForm} /> : null}
+
       {localError || formError ? (
         <div className="errorbox mt3" role="alert">{localError ?? formError}</div>
       ) : null}
@@ -135,6 +234,7 @@ function EditUserForm({ open, onClose, onSave, saving, user, errors, formError, 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
 
   const isClient = user?.role === 'client';
+  const isTrainer = user?.role === 'trainer';
   const originalTrainerId = user?.clientProfile?.trainerId ?? '';
   const trainerChanged = isClient && form.trainerId !== originalTrainerId;
 
@@ -155,6 +255,7 @@ function EditUserForm({ open, onClose, onSave, saving, user, errors, formError, 
                 phone: form.phone.trim() || null,
                 locale: form.locale,
                 isVerified: form.isVerified,
+                ...(isTrainer ? { trainerProfile: buildTrainerProfile(form) } : {}),
               },
               // Reassignment goes through POST /clients/:id/assign-trainer rather than the user
               // PUT, because only that endpoint emits roster:updated to both coaches and
@@ -187,6 +288,8 @@ function EditUserForm({ open, onClose, onSave, saving, user, errors, formError, 
           />
         ) : null}
       </div>
+
+      {isTrainer ? <TrainerFields form={form} setForm={setForm} /> : null}
 
       <div className="mt3">
         <FP_Switch

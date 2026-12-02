@@ -2,9 +2,9 @@
  * The prototype's `videoSheet(i)` — the video detail bottom sheet, shared by Home, Videos and
  * Search so all three open exactly the same panel.
  *
- * Real playback happens through `FP_VideoPlayer` whenever the CMS has a video asset attached to
- * the record; tapping "Start video" / "Resume video" opens the video in a full-screen player
- * modal and automatically seeks to the saved progress.
+ * The sheet renders a lightweight thumbnail preview (avoiding unnecessary Cloudinary downloads
+ * and premature playback events). Tapping the thumbnail or "Start video" / "Resume video" opens
+ * the full-screen `FP_VideoPlayer` modal and resumes from the saved progress.
  */
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
@@ -18,7 +18,7 @@ import {
   FP_VideoPlayer,
 } from '../../../components';
 import { useContent } from '../../../cms/ContentProvider';
-import { FP_COLORS, FP_SPACING, FP_TYPE } from '../../../theme';
+import { FP_SPACING, FP_TYPE } from '../../../theme';
 
 export interface FP_VideoSheetProps {
   video: Video | null;
@@ -26,6 +26,7 @@ export interface FP_VideoSheetProps {
   onClose: () => void;
   onStart: (video: Video) => void;
   onToggleFavorite: (video: Video) => void;
+  onProgress?: (video: Video, progress: number) => void;
   favoriteBusy?: boolean;
 }
 
@@ -35,6 +36,7 @@ export const FP_VideoSheet: React.FC<FP_VideoSheetProps> = ({
   onClose,
   onStart,
   onToggleFavorite,
+  onProgress,
   favoriteBusy = false,
 }) => {
   const { t } = useContent();
@@ -58,7 +60,9 @@ export const FP_VideoSheet: React.FC<FP_VideoSheetProps> = ({
     onStart(video);
   };
 
-  const pct = Math.round((video.progress ?? 0) * 100);
+  const progress = video.progress ?? 0;
+  const isResuming = progress > 0 && progress < 0.98;
+  const pct = Math.round(progress * 100);
   const metaParts = [video.category, video.durationLabel].filter(Boolean) as string[];
   if (pct > 0) {
     metaParts.push(t('videos.watched_suffix', { pct }));
@@ -71,24 +75,14 @@ export const FP_VideoSheet: React.FC<FP_VideoSheetProps> = ({
         <Text style={[FP_TYPE.sub, styles.meta]}>{metaParts.join(' · ')}</Text>
 
         <View style={styles.media}>
-          {video.videoUrl && !playerOpen ? (
-            <FP_VideoPlayer
-              uri={video.videoUrl}
-              videoId={video.id}
-              initialProgress={video.progress}
-              durationLabel={video.durationLabel}
-              height={190}
-            />
-          ) : (
-            <FP_Thumb
-              gradientIndex={video.gradientIndex}
-              thumbnailUrl={video.thumbnailUrl}
-              height={190}
-              durationLabel={video.durationLabel}
-              progress={video.progress}
-              onPress={handleStartPress}
-            />
-          )}
+          <FP_Thumb
+            gradientIndex={video.gradientIndex}
+            thumbnailUrl={video.thumbnailUrl}
+            height={190}
+            durationLabel={video.durationLabel}
+            progress={progress}
+            onPress={handleStartPress}
+          />
         </View>
 
         {video.videoUrl ? null : (
@@ -98,7 +92,7 @@ export const FP_VideoSheet: React.FC<FP_VideoSheetProps> = ({
         <FP_CmsText k="videos.sheet_blurb" variant="sub" style={styles.blurb} />
 
         <FP_Button
-          title={t(video.progress > 0 ? 'videos.cta_resume' : 'videos.cta_start')}
+          title={t(isResuming ? 'videos.cta_resume' : 'videos.cta_start')}
           onPress={handleStartPress}
           style={styles.cta}
         />
@@ -138,8 +132,9 @@ export const FP_VideoSheet: React.FC<FP_VideoSheetProps> = ({
             <FP_VideoPlayer
               uri={video.videoUrl}
               videoId={video.id}
-              initialProgress={video.progress}
+              initialProgress={progress}
               durationLabel={video.durationLabel}
+              onProgressChange={p => onProgress?.(video, p)}
               autoPlay
               resizeMode="contain"
               fullBleed

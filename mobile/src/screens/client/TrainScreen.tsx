@@ -12,7 +12,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { api } from '@firon/shared';
-import type { Exercise, PlanDay, PlanExercise, TrainingPlan } from '@firon/shared';
+import type { Exercise, PlanDay, PlanExercise, SessionRecord, TrainingPlan } from '@firon/shared';
 import {
   FP_AppHeader,
   FP_Badge,
@@ -99,6 +99,11 @@ export const TrainScreen: React.FC = () => {
   const plan = useResource<TrainingPlan | null>(QK.trainingPlan, () => api.plans.myTraining(), {
     enabled: !isGuest,
   });
+  const sessions = useResource<SessionRecord[]>(
+    'workouts.sessions',
+    async () => (await api.workouts.sessions({ limit: 50 })).data,
+    { enabled: !isGuest && filter === 'history' },
+  );
   const presets = useResource<Exercise[]>(
     'train.presets',
     async () => (await api.exercises.list({ limit: 8 })).data,
@@ -107,8 +112,22 @@ export const TrainScreen: React.FC = () => {
 
   const activePlan = isGuest ? PREVIEW_TRAINING_PLAN : plan.data ?? null;
   const days = activePlan?.days ?? [];
-  const today: PlanDay | null = activePlan ? days[activePlan.currentDayIndex] ?? null : null;
-  const upNext: PlanDay | null = activePlan ? days[activePlan.currentDayIndex + 1] ?? null : null;
+  const todayPos = useMemo(() => {
+    if (!days.length) return -1;
+    const nowIdx = days.findIndex(d => d.status === 'now');
+    if (nowIdx >= 0) return nowIdx;
+    if (
+      activePlan &&
+      typeof activePlan.currentDayIndex === 'number' &&
+      activePlan.currentDayIndex >= 0 &&
+      activePlan.currentDayIndex < days.length
+    ) {
+      return activePlan.currentDayIndex;
+    }
+    return days.length - 1;
+  }, [activePlan, days]);
+  const today: PlanDay | null = todayPos >= 0 ? days[todayPos] ?? null : null;
+  const upNext: PlanDay | null = todayPos >= 0 ? days[todayPos + 1] ?? null : null;
 
   const doneExercises = today ? today.exercises.filter(e => e.done).length : 0;
   const totalExercises = today?.exercises.length ?? 0;
@@ -144,8 +163,43 @@ export const TrainScreen: React.FC = () => {
           ),
         };
       });
-      const next = await api.plans.toggleExercise(activePlan.id, today.dayIndex, exIndex);
-      plan.setData(next);
+      try {
+        const res = (await api.plans.toggleExercise(
+          activePlan.id,
+          today.dayIndex,
+          exIndex,
+        )) as unknown as Partial<TrainingPlan> & {
+          done?: boolean;
+          adherencePct?: number;
+        };
+        if (Array.isArray(res?.days)) {
+          plan.setData(res as TrainingPlan);
+        } else {
+          plan.setData(prev => {
+            if (!prev) return null;
+            return {
+              ...prev,
+              adherencePct:
+                typeof res?.adherencePct === 'number' ? res.adherencePct : prev.adherencePct,
+              days: prev.days.map(day =>
+                day.dayIndex === today.dayIndex
+                  ? {
+                      ...day,
+                      exercises: day.exercises.map((ex, i) =>
+                        i === exIndex && typeof res?.done === 'boolean'
+                          ? { ...ex, done: res.done }
+                          : ex,
+                      ),
+                    }
+                  : day,
+              ),
+            };
+          });
+        }
+      } catch {
+        // Roll back optimistic toggle if the server rejected it (e.g. locked day).
+        void plan.refresh();
+      }
     },
     [activePlan, today, isGuest, plan],
   );
@@ -156,17 +210,23 @@ export const TrainScreen: React.FC = () => {
     }
     setBusy(true);
     try {
-      const next = await api.plans.completeDay(activePlan.id, today.dayIndex, {
+      const res = (await api.plans.completeDay(activePlan.id, today.dayIndex, {
         durationMin: today.durationMin,
-      });
-      plan.setData(next);
+      })) as unknown as Partial<TrainingPlan> & { plan?: TrainingPlan };
+      const updatedPlan = res?.plan ?? (Array.isArray(res?.days) ? (res as TrainingPlan) : null);
+      if (updatedPlan) {
+        plan.setData(updatedPlan);
+      } else {
+        await plan.refresh();
+      }
+      void sessions.refresh();
       setCompleted({
         title: today.title,
         dayLabel: today.dayLabel,
         minutes: today.durationMin,
         exercises: today.exercises.length,
-        doneDays: next.doneDays,
-        totalDays: next.totalDays,
+        doneDays: updatedPlan?.doneDays ?? activePlan.doneDays + 1,
+        totalDays: updatedPlan?.totalDays ?? activePlan.totalDays,
       });
     } finally {
       setBusy(false);
@@ -185,14 +245,31 @@ export const TrainScreen: React.FC = () => {
     setLogError(null);
     setBusy(true);
     try {
-      const next = await api.plans.logExercise(activePlan.id, today.dayIndex, {
+      const res = (await api.plans.logExercise(activePlan.id, today.dayIndex, {
         name,
         sets: logForm.sets ? Number(logForm.sets) : undefined,
         reps: logForm.reps ? Number(logForm.reps) : undefined,
         weightKg: logForm.weight ? Number(logForm.weight) : undefined,
         notes: logForm.notes.trim() || undefined,
-      });
-      plan.setData(next);
+      })) as unknown as Partial<TrainingPlan> & { exercise?: PlanExercise };
+      if (Array.isArray(res?.days)) {
+        plan.setData(res as TrainingPlan);
+      } else if (res?.exercise) {
+        const added = res.exercise;
+        plan.setData(prev => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            days: prev.days.map(day =>
+              day.dayIndex === today.dayIndex
+                ? { ...day, exercises: [...day.exercises, added] }
+                : day,
+            ),
+          };
+        });
+      } else {
+        await plan.refresh();
+      }
       setLogOpen(false);
       setLogForm(EMPTY_LOG);
       toast(`${name} · ${t('train.badge_logged')}`);
@@ -241,7 +318,7 @@ export const TrainScreen: React.FC = () => {
           left={
             <FP_Checkbox
               checked={day.status === 'done'}
-              glyph={String(day.dayIndex + 1)}
+              glyph={String((days.findIndex(d => d.dayIndex === day.dayIndex) >= 0 ? days.findIndex(d => d.dayIndex === day.dayIndex) : i) + 1)}
               glyphStyle={day.status === 'now' ? styles.dayGlyphNow : styles.dayGlyph}
               style={day.status === 'now' ? styles.dayBoxNow : undefined}
             />
@@ -295,8 +372,17 @@ export const TrainScreen: React.FC = () => {
 
   return (
     <FP_Screen
-      onRefresh={isGuest ? undefined : plan.refresh}
-      refreshing={plan.loading}
+      onRefresh={
+        isGuest
+          ? undefined
+          : async () => {
+              await Promise.all([
+                plan.refresh(),
+                filter === 'history' ? sessions.refresh() : Promise.resolve(),
+              ]);
+            }
+      }
+      refreshing={plan.loading || (filter === 'history' && sessions.loading)}
       bottomInset={TAB_BAR_CLEARANCE}
     >
       <FP_AppHeader title={t('train.title')} large />
@@ -323,7 +409,32 @@ export const TrainScreen: React.FC = () => {
       ) : filter === 'program' ? (
         <FP_Card style={styles.block}>{renderDayList(days)}</FP_Card>
       ) : filter === 'history' ? (
-        days.some(d => d.status === 'done') ? (
+        !isGuest && sessions.initialLoading ? (
+          <View style={styles.block}>
+            <FP_Skeleton height={56} />
+            <FP_Skeleton height={56} style={styles.gapTop} />
+          </View>
+        ) : !isGuest && (sessions.data ?? []).length > 0 ? (
+          <FP_Card style={styles.block}>
+            {(sessions.data ?? []).map((s, idx, all) => {
+              const when = s.completedAt || s.scheduledAt || s.createdAt;
+              const dateLabel = when ? new Date(when).toLocaleDateString() : '';
+              const dur = s.durationMin ? `${s.durationMin} ${t('train.complete_minutes')}` : '';
+              const sub = [dateLabel, dur, s.location].filter(Boolean).join(' · ');
+              return (
+                <FP_ListItem
+                  key={s.id}
+                  last={idx === all.length - 1}
+                  left={<FP_Checkbox checked />}
+                  title={s.title}
+                  subtitle={sub || undefined}
+                  done
+                  right={<FP_Badge label={t('train.badge_completed')} tone="ok" />}
+                />
+              );
+            })}
+          </FP_Card>
+        ) : days.some(d => d.status === 'done') ? (
           <FP_Card style={styles.block}>
             {renderDayList(days.filter(d => d.status === 'done'))}
           </FP_Card>
@@ -341,7 +452,7 @@ export const TrainScreen: React.FC = () => {
                 innerSize={48}
               >
                 <Text style={styles.ringValue}>
-                  {activePlan.currentDayIndex + 1}/{activePlan.totalDays}
+                  {todayPos >= 0 ? todayPos + 1 : activePlan.doneDays}/{activePlan.totalDays}
                 </Text>
                 <Text style={styles.ringLabel}>{t('train.days_label')}</Text>
               </FP_ProgressRing>
@@ -404,14 +515,16 @@ export const TrainScreen: React.FC = () => {
             </FP_Row>
 
             <FP_Button
-              title={t('train.cta_check_off')}
+              title={t(today?.status === 'done' ? 'train.badge_completed' : 'train.cta_check_off')}
               loading={busy}
+              disabled={!today || today.status === 'done' || today.locked || busy}
               onPress={() => void completeSession()}
               style={styles.block}
             />
             <FP_Button
               variant="ghost"
               title={t('train.cta_log_exercise')}
+              disabled={!today || today.status === 'done' || today.locked || busy}
               onPress={() => {
                 setLogForm(EMPTY_LOG);
                 setLogError(null);
@@ -420,6 +533,26 @@ export const TrainScreen: React.FC = () => {
               style={styles.blockSm}
             />
           </FP_Card>
+
+          {activePlan.totalDays > 0 && activePlan.doneDays >= activePlan.totalDays ? (
+            <View style={styles.section}>
+              <FP_Card style={styles.blockSm}>
+                <FP_Row between>
+                  <View style={styles.flex}>
+                    <Text style={FP_TYPE.bodyBold}>
+                      {activePlan.weekNumber
+                        ? `Week ${activePlan.weekNumber} complete`
+                        : 'This week is complete'}
+                    </Text>
+                    <Text style={[FP_TYPE.sub, styles.gapTop]}>
+                      {`Great work — Coach ${coach} will assign your next week's plan soon.`}
+                    </Text>
+                  </View>
+                  <FP_Badge label="100%" tone="ok" />
+                </FP_Row>
+              </FP_Card>
+            </View>
+          ) : null}
 
           {upNext ? (
             <View style={styles.section}>
@@ -430,7 +563,7 @@ export const TrainScreen: React.FC = () => {
                     <Text style={FP_TYPE.bodyBold}>{upNext.title}</Text>
                     <Text style={[FP_TYPE.sub, styles.gapTop]}>
                       {t('train.up_next_sub', {
-                        n: upNext.dayIndex + 1,
+                        n: todayPos + 2,
                         when: t('train.tomorrow'),
                       })}
                     </Text>
@@ -483,9 +616,9 @@ export const TrainScreen: React.FC = () => {
             </FP_Row>
             <Text style={[FP_TYPE.sub, styles.gapTop]}>
               {t('train.day_of', {
-                n: dayOpen.dayIndex + 1,
+                n: Math.max(0, days.findIndex(d => d.dayIndex === dayOpen.dayIndex)) + 1,
                 total: activePlan.totalDays,
-                dur: `${dayOpen.durationMin} ${t('train.complete_minutes')}`,
+                dur: `${dayOpen.durationMin ?? 0} ${t('train.complete_minutes')}`,
                 coach,
               })}
             </Text>

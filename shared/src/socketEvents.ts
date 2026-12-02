@@ -24,6 +24,7 @@ export const FP_SOCKET_EVENTS = {
   CONTENT_DELETED: 'content:deleted',
   /* catalogue */
   CATEGORY_CHANGED: 'category:changed',
+  EXERCISE_CHANGED: 'exercise:changed',
   VIDEO_CREATED: 'video:created',
   VIDEO_UPDATED: 'video:updated',
   VIDEO_DELETED: 'video:deleted',
@@ -85,6 +86,11 @@ export interface ContentDeletedPayload {
 export interface CategoryChangedPayload {
   action: 'created' | 'updated' | 'deleted';
   category: Category;
+}
+
+export interface ExerciseChangedPayload {
+  action: 'created' | 'updated' | 'deleted';
+  exercise: { id: string; name?: string };
 }
 
 export interface MediaStatusPayload {
@@ -161,6 +167,7 @@ export interface FPServerEvents {
   'content:bulk-updated': ContentBulkUpdatedPayload;
   'content:deleted': ContentDeletedPayload;
   'category:changed': CategoryChangedPayload;
+  'exercise:changed': ExerciseChangedPayload;
   'video:created': { video: Video };
   'video:updated': { video: Video };
   'video:deleted': { id: string };

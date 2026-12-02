@@ -6,6 +6,7 @@ const { ok, created } = require('../utils/respond');
 const { parsePagination, pageMeta } = require('../utils/pagination');
 const { escapeRegex, slugify } = require('../utils/text');
 const { absoluteUrl } = require('../utils/urls');
+const { emitAll } = require('../realtime/emit');
 
 function serialise(req, doc) {
   const o = typeof doc.toJSON === 'function' ? doc.toJSON() : { ...doc };
@@ -60,7 +61,10 @@ exports.create = asyncHandler(async (req, res) => {
     slug: req.body.slug || slugify(req.body.name),
     createdBy: req.user._id,
   });
-  return created(res, serialise(req, doc));
+  await doc.populate('demoMediaId', 'url thumbnailUrl status kind');
+  const payload = serialise(req, doc);
+  emitAll('exercise:changed', { action: 'created', exercise: payload });
+  return created(res, payload);
 });
 
 /* PUT /api/exercises/:id (trainer/admin) */
@@ -78,7 +82,9 @@ exports.update = asyncHandler(async (req, res) => {
   if (req.body.name && !req.body.slug) doc.slug = slugify(req.body.name);
   await doc.save();
   await doc.populate('demoMediaId', 'url thumbnailUrl status kind');
-  return ok(res, serialise(req, doc));
+  const payload = serialise(req, doc);
+  emitAll('exercise:changed', { action: 'updated', exercise: payload });
+  return ok(res, payload);
 });
 
 /* DELETE /api/exercises/:id (trainer/admin) */
@@ -92,5 +98,6 @@ exports.remove = asyncHandler(async (req, res) => {
   // Soft-delete: plans reference exercises by id.
   doc.isActive = false;
   await doc.save();
+  emitAll('exercise:changed', { action: 'deleted', exercise: { id: String(doc._id), name: doc.name } });
   return ok(res, { deleted: true, deactivated: true, id: String(doc._id) });
 });

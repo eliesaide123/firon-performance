@@ -5,7 +5,7 @@
  * and the progress bars stay accurate — throttled, and with `showAlert: false` so a dropped
  * progress ping never interrupts playback with a dialog.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Video, { type OnProgressData, type VideoRef } from 'react-native-video';
 import { api } from '@firon/shared';
@@ -32,8 +32,8 @@ export interface FP_VideoPlayerProps {
   testID?: string;
 }
 
-/** Report at most once every 2 seconds so short 6–7s clips still save resume position. */
-const PROGRESS_INTERVAL_MS = 2000;
+/** Report at most once per second so short 6–7s clips always save accurate resume position. */
+const PROGRESS_INTERVAL_MS = 1000;
 
 export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
   uri,
@@ -53,37 +53,66 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
   const lastReport = useRef(0);
   const latestPos = useRef<{ progress: number; secondsWatched: number } | null>(null);
   const durationRef = useRef(0);
-  const [playing, setPlaying] = useState(autoPlay);
-  const [buffering, setBuffering] = useState(false);
+  const startProgressRef = useRef(initialProgress);
+  const needsResume = startProgressRef.current > 0 && startProgressRef.current < 0.98;
+  const pendingResumeRef = useRef(needsResume);
+  const hasPlayedRef = useRef(false);
+
+  // Stay paused for the brief initial metadata load when resuming so ExoPlayer never plays
+  // from 0:00 before we set native `source.startPosition` (which bypasses Fabric's broken seekCmd).
+  const [resumeStartMs, setResumeStartMs] = useState<number>(0);
+  const [playing, setPlaying] = useState(autoPlay && !needsResume);
+  const [buffering, setBuffering] = useState(needsResume);
   const [failed, setFailed] = useState(false);
   const { isGuest, gate } = useGuestGate();
 
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const onProgressChangeRef = useRef(onProgressChange);
+  onProgressChangeRef.current = onProgressChange;
+  const videoIdRef = useRef(videoId);
+  videoIdRef.current = videoId;
+  const isGuestRef = useRef(isGuest);
+  isGuestRef.current = isGuest;
+
+  // Stable source reference; updates at most once when `resumeStartMs` is computed from real duration.
+  const videoSource = useMemo(
+    () => (uri ? { uri, ...(resumeStartMs > 0 ? { startPosition: resumeStartMs } : {}) } : undefined),
+    [uri, resumeStartMs],
+  );
+
   useEffect(() => {
-    if (autoPlay) {
+    if (autoPlay && !pendingResumeRef.current) {
       setPlaying(true);
     }
   }, [autoPlay]);
 
   const flushProgress = useCallback(
     (progress: number, secondsWatched: number) => {
-      onProgressChange?.(progress);
-      if (!videoId || isGuest) return;
+      onProgressChangeRef.current?.(progress);
+      if (!videoIdRef.current || isGuestRef.current) return;
       // Fire-and-forget; the endpoint is declared with showAlert:false in @firon/shared.
       api.videos
-        .setProgress(videoId, { progress, secondsWatched })
+        .setProgress(videoIdRef.current, { progress, secondsWatched })
         .catch(() => undefined);
     },
-    [videoId, isGuest, onProgressChange],
+    [],
   );
 
-  // Save the latest watched timestamp if the user closes the player mid-video.
+  // Save the latest watched timestamp ONLY on actual unmount.
   useEffect(() => {
     return () => {
       if (latestPos.current) {
-        flushProgress(latestPos.current.progress, latestPos.current.secondsWatched);
+        const { progress, secondsWatched } = latestPos.current;
+        latestPos.current = null;
+        if (videoIdRef.current && !isGuestRef.current) {
+          api.videos
+            .setProgress(videoIdRef.current, { progress, secondsWatched })
+            .catch(() => undefined);
+        }
       }
     };
-  }, [flushProgress]);
+  }, []);
 
   const togglePlay = useCallback(() => {
     if (isGuest && !guestAllowed) {
@@ -95,8 +124,10 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
 
   const handleProgress = useCallback(
     ({ currentTime, seekableDuration }: OnProgressData) => {
+      if (!playingRef.current || pendingResumeRef.current) return;
       const total = seekableDuration || durationRef.current;
       if (!total) return;
+      hasPlayedRef.current = true;
       const progress = Math.min(1, Math.max(0, currentTime / total));
       const secondsWatched = Math.round(currentTime);
       latestPos.current = { progress, secondsWatched };
@@ -126,26 +157,51 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
       style={fullBleed ? styles.fullFrame : [styles.frame, { height }]}
     >
       <Video
+        key={`${uri}-${resumeStartMs}`}
         ref={ref}
-        source={{ uri }}
+        source={videoSource}
         style={StyleSheet.absoluteFill}
         paused={!playing}
         resizeMode={resizeMode}
-        controls={playing}
+        controls={fullBleed || playing}
+        controlsStyles={{
+          seekIncrementMS: 2000,
+          hideSeekBar: false,
+          hideForward: false,
+          hideRewind: false,
+        }}
+        progressUpdateInterval={500}
         onProgress={handleProgress}
         onBuffer={({ isBuffering }) => setBuffering(isBuffering)}
         onLoad={({ duration }) => {
           durationRef.current = duration;
-          if (initialProgress > 0 && initialProgress < 0.98 && duration > 0) {
-            ref.current?.seek(initialProgress * duration);
+          if (pendingResumeRef.current && duration > 0) {
+            pendingResumeRef.current = false;
+            const targetSec = Math.min(
+              startProgressRef.current * duration,
+              Math.max(0, duration - 0.5),
+            );
+            const targetMs = Math.round(targetSec * 1000);
+            if (targetMs > 100) {
+              setResumeStartMs(targetMs);
+            }
+            if (autoPlay) {
+              setPlaying(true);
+            }
+            setBuffering(false);
+          } else {
+            pendingResumeRef.current = false;
+            setBuffering(false);
           }
         }}
         onError={error => {
           log.warn('video error', error);
           setFailed(true);
+          setBuffering(false);
         }}
         onEnd={() => {
           setPlaying(false);
+          if (!hasPlayedRef.current) return;
           const total = Math.round(durationRef.current);
           latestPos.current = null;
           flushProgress(1, total);
@@ -167,7 +223,7 @@ export const FP_VideoPlayer: React.FC<FP_VideoPlayerProps> = ({
         </View>
       ) : null}
 
-      {!playing && !failed ? (
+      {!fullBleed && !playing && !buffering && !failed ? (
         <Pressable
           style={[StyleSheet.absoluteFill, styles.center]}
           onPress={togglePlay}

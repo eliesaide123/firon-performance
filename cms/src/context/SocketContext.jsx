@@ -37,6 +37,7 @@ export const EVENT_MAP = {
   [E.CONTENT_DELETED]: { keys: [qk.content], toast: (p) => `Content deleted · ${p?.key ?? ''}` },
 
   [E.CATEGORY_CHANGED]: { keys: [qk.categories, qk.videos], toast: (p) => `Category ${p?.action ?? 'changed'} · ${p?.category?.name ?? ''}` },
+  [E.EXERCISE_CHANGED]: { keys: [qk.exercises, qk.plans], toast: (p) => `Exercise ${p?.action ?? 'changed'} · ${p?.exercise?.name ?? ''}` },
 
   [E.VIDEO_CREATED]: { keys: [qk.videos, qk.dashboard], toast: (p) => `Video created · ${p?.video?.title ?? ''}` },
   [E.VIDEO_UPDATED]: { keys: [qk.videos, qk.dashboard], toast: (p) => `Video updated · ${p?.video?.title ?? ''}` },

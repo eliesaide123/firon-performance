@@ -92,7 +92,10 @@ export const HomeScreen: React.FC = () => {
   /* ---------------- derived ---------------- */
 
   const activePlan = isGuest ? PREVIEW_TRAINING_PLAN : plan.data ?? null;
-  const today = activePlan?.days?.[activePlan.currentDayIndex] ?? null;
+  const today =
+    activePlan?.days?.find(d => d.status === 'now') ??
+    activePlan?.days?.[activePlan.currentDayIndex] ??
+    null;
 
   const sessionsTarget =
     (isGuest ? PREVIEW_HOME_STATS.sessionsTarget : user?.clientProfile?.sessionsPerWeek) ??
@@ -128,11 +131,12 @@ export const HomeScreen: React.FC = () => {
     if (!today || !activePlan) {
       return undefined;
     }
+    const todayPos = activePlan.days.findIndex(d => d.dayIndex === today.dayIndex);
     const parts = [
       t('train.day_of', {
-        n: today.dayIndex + 1,
+        n: (todayPos >= 0 ? todayPos : 0) + 1,
         total: activePlan.totalDays,
-        dur: `${today.durationMin} ${t('train.complete_minutes')}`,
+        dur: `${today.durationMin ?? 0} ${t('train.complete_minutes')}`,
         coach,
       }),
     ];
@@ -195,7 +199,7 @@ export const HomeScreen: React.FC = () => {
         setOpenVideo(null);
       }
       toast(t(resuming ? 'videos.toast_resuming' : 'videos.toast_playing', { title: video.title }));
-      if (isGuest) {
+      if (isGuest || video.videoUrl) {
         return;
       }
       const nextProgress = resuming ? video.progress : 0.05;
@@ -417,8 +421,14 @@ export const HomeScreen: React.FC = () => {
       <FP_VideoSheet
         video={openVideo}
         visible={openVideo !== null}
-        onClose={() => setOpenVideo(null)}
+        onClose={() => {
+          setOpenVideo(null);
+          if (!isGuest) {
+            void Promise.all([continueWatching.refresh(), suggested.refresh()]);
+          }
+        }}
         onStart={handleStart}
+        onProgress={(video, progress) => patchOpenVideo({ ...video, progress })}
         onToggleFavorite={handleToggleFavorite}
       />
     </FP_Screen>

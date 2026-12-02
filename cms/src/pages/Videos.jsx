@@ -157,6 +157,7 @@ export default function Videos() {
   const params = useMemo(() => ({
     q: dSearch || undefined,
     category: categoryId ? (categories.find((c) => c.id === categoryId)?.name ?? undefined) : undefined,
+    includeUnpublished: true,
     page,
     limit: 25,
   }), [dSearch, categoryId, categories, page]);
