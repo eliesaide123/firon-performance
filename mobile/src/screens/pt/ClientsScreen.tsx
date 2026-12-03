@@ -5,7 +5,7 @@
  * `GET /clients/stats` -> the roster from `GET /clients`. Tapping a card opens the client
  * sheet, which pulls the detail from `GET /clients/:id` and hands off to the Plans builder.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { api, type ClientDetail, type RosterEntry, type TrainerStats } from '@firon/shared';
 import {
@@ -71,6 +71,14 @@ const ClientsScreen: React.FC<ClientsScreenProps> = ({ navigation }) => {
     () => api.clients.byId(openId as string),
     { enabled: Boolean(openId) },
   );
+
+  // Always fetch fresh stats (weight change, sessions, diet) whenever a client sheet opens.
+  useEffect(() => {
+    if (openId) {
+      void detail.refresh();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId]);
 
   // useMemo so the `?? []` fallback doesn't allocate a new array each render and re-fire
   // every hook that depends on it.
