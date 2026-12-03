@@ -296,7 +296,7 @@ export const api = {
     saveClientDetails(body: ClientProfile, o?: CallOptions): Promise<User> {
       return http.put<User>('/profile/client-details', body, o);
     },
-    changePassword(body: { currentPassword: string; password: string }, o?: CallOptions): Promise<{ ok: true }> {
+    changePassword(body: { currentPassword: string; password: string }, o?: CallOptions): Promise<{ changed?: boolean; ok?: true; accessToken?: string; refreshToken?: string }> {
       return http.put('/profile/password', body, { successMessage: 'Password changed', ...o });
     },
     progress(o?: CallOptions): Promise<ProfileProgress> {

@@ -215,6 +215,12 @@ const ClientsScreen: React.FC<ClientsScreenProps> = ({ navigation }) => {
                     label={t('pt.roster.sheet_sessions_done')}
                     value={fpDash(detailStats?.sessionsCompleted)}
                   />
+                  {detail.data?.client?.clientProfile?.sessionsPerWeek ? (
+                    <FP_KeyValueRow
+                      label="Requested / week"
+                      value={`${detail.data.client.clientProfile.sessionsPerWeek} sessions`}
+                    />
+                  ) : null}
                   <FP_KeyValueRow
                     label={t('pt.roster.sheet_weight_change')}
                     value={fpWeightDelta(detailStats?.weightChangeKg)}

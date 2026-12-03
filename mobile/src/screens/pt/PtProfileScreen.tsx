@@ -41,6 +41,7 @@ import FP_PtAvailabilityEditor from './components/FP_PtAvailabilityEditor';
 import FP_PtIdentityCard from './components/FP_PtIdentityCard';
 import FP_PtSectionHead from './components/FP_PtSectionHead';
 import FP_PtSheetHead from './components/FP_PtSheetHead';
+import FP_ChangePasswordSheet from '../../components/FP_ChangePasswordSheet';
 import FP_PtTextButton from './components/FP_PtTextButton';
 import { fpIsEmail } from './ptUtils';
 
@@ -63,6 +64,7 @@ const PtProfileScreen: React.FC = () => {
   const stats = useResource<TrainerStats>(QK.clientStats, () => api.clients.stats());
 
   const [sheet, setSheet] = useState<SheetMode>(null);
+  const [pwOpen, setPwOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     name: '',
@@ -309,11 +311,20 @@ const PtProfileScreen: React.FC = () => {
       </FP_Card>
 
       <FP_Button
-        variant="danger"
+        variant="ghost"
         style={styles.logout}
+        title="Change password"
+        onPress={() => setPwOpen(true)}
+      />
+
+      <FP_Button
+        variant="danger"
+        style={styles.logoutGap}
         title={t('profile.cta_logout')}
         onPress={() => void logout()}
       />
+
+      <FP_ChangePasswordSheet visible={pwOpen} onClose={() => setPwOpen(false)} />
 
       <FP_BottomSheet visible={sheet !== null} onClose={() => setSheet(null)}>
         {sheet === 'coach' ? (
@@ -467,6 +478,7 @@ const styles = StyleSheet.create({
   card: { marginTop: FP_SPACING.sm },
   availabilityItem: { paddingVertical: 0 },
   logout: { marginTop: FP_SPACING.xl },
+  logoutGap: { marginTop: FP_SPACING.md },
   sheetField: { marginTop: FP_SPACING.lg },
   certsList: { marginTop: FP_SPACING.md },
   sheetCta: { marginTop: FP_SPACING.xl },

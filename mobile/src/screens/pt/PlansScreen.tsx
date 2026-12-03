@@ -497,6 +497,11 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
       toast('Add at least one exercise to a day');
       return;
     }
+    const requestedSessions = detail.data?.client?.clientProfile?.sessionsPerWeek ?? 0;
+    if (requestedSessions > 0 && populated.length > requestedSessions) {
+      toast(`Client requested max ${requestedSessions} sessions per week`);
+      return;
+    }
     const days = populated.map(d => {
       const duration = parseInt(d.durationMin, 10);
       return {
@@ -539,7 +544,7 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
     } finally {
       setAssigning(false);
     }
-  }, [clientId, draft, first, patchDraft, t, toast]);
+  }, [clientId, detail.data?.client?.clientProfile?.sessionsPerWeek, draft, first, patchDraft, t, toast]);
 
   const assignDiet = useCallback(async () => {
     if (!draft || !clientId) {
@@ -568,7 +573,7 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
     } finally {
       setAssigning(false);
     }
-  }, [clientId, draft, first, patchDraft, t, toast]);
+  }, [clientId, detail.data?.client?.clientProfile?.sessionsPerWeek, draft, first, patchDraft, t, toast]);
 
   /* -------------------------------- render -------------------------------- */
 
@@ -690,6 +695,24 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
             />
           </FP_ChipScroll>
 
+          {(() => {
+            const requestedSessions = detail.data?.client?.clientProfile?.sessionsPerWeek ?? 0;
+            const builtDaysCount = draft.days.filter(d => d.exercises.length > 0).length;
+            const exceedsRequested = requestedSessions > 0 && builtDaysCount > requestedSessions;
+            if (!requestedSessions) return null;
+            return (
+              <FP_Row between style={styles.requestedRow}>
+                <FP_Badge
+                  label={`Days: ${builtDaysCount} / ${requestedSessions} requested`}
+                  tone={exceedsRequested ? 'danger' : 'pt'}
+                />
+                {exceedsRequested ? (
+                  <FP_Badge label={`Max ${requestedSessions}/wk`} tone="danger" />
+                ) : null}
+              </FP_Row>
+            );
+          })()}
+
           <FP_ChipScroll style={styles.chips}>
             {draft.days.map(day => {
               const count = day.exercises.length;
@@ -790,7 +813,12 @@ const PlansScreen: React.FC<PlansScreenProps> = ({ route }) => {
                 d =>
                   d.exercises.length === 0 &&
                   (d.title.trim().length > 0 || d.durationMin.trim().length > 0),
-              )
+              ) ||
+              (() => {
+                const req = detail.data?.client?.clientProfile?.sessionsPerWeek ?? 0;
+                const built = draft.days.filter(d => d.exercises.length > 0).length;
+                return req > 0 && built > req;
+              })()
             }
             title={t('pt.builder.cta_assign_train', { first })}
             onPress={assignTraining}
@@ -965,6 +993,7 @@ const styles = StyleSheet.create({
   seg: { marginTop: FP_SPACING.md },
   firstField: { marginTop: 18 },
   startFromLabel: { marginTop: FP_SPACING.xl, fontWeight: '700' },
+  requestedRow: { marginTop: FP_SPACING.md },
   dayFields: { marginTop: FP_SPACING.md },
   dayTitleField: { flex: 2, marginTop: 0 },
   dayMinField: { flex: 1, marginTop: 0 },

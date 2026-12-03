@@ -28,6 +28,7 @@ import type { RootStackParamList } from '../../navigation/types';
 import { FP_SPACING, FP_TYPE } from '../../theme';
 import { TAB_BAR_CLEARANCE, useClientContext } from './useClientContext';
 import FP_SectionHeader from './components/FP_SectionHeader';
+import FP_ChangePasswordSheet from '../../components/FP_ChangePasswordSheet';
 
 /** Unit suffixes and the prototype's em-dash placeholder for a blank measurement. */
 const UNIT_CM = 'cm';
@@ -43,6 +44,7 @@ export const ProfileScreen: React.FC = () => {
   const { logout } = useAuth();
   const { isGuest, user, displayName } = useClientContext();
   const [signingOut, setSigningOut] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
 
   const profile = isGuest ? PREVIEW_CLIENT_PROFILE : user?.clientProfile;
   const bmi = isGuest ? PREVIEW_BMI : user?.bmi ?? null;
@@ -130,6 +132,14 @@ export const ProfileScreen: React.FC = () => {
         onPress={editDetails}
         style={styles.section}
       />
+      {!isGuest ? (
+        <FP_Button
+          variant="ghost"
+          title="Change password"
+          onPress={() => setPwOpen(true)}
+          style={styles.blockSm}
+        />
+      ) : null}
       {isGuest ? (
         /* the guest gate inside FP_Button turns this into the Login modal */
         <FP_Button title={t('guest.profile_cta')} style={styles.blockSm} />
@@ -143,6 +153,8 @@ export const ProfileScreen: React.FC = () => {
         />
       )}
       <View style={styles.tail} />
+
+      <FP_ChangePasswordSheet visible={pwOpen} onClose={() => setPwOpen(false)} />
     </FP_Screen>
   );
 };
