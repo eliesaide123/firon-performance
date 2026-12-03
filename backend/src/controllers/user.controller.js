@@ -9,6 +9,7 @@ const { escapeRegex, initials } = require('../utils/text');
 const { absoluteUrl } = require('../utils/urls');
 const logger = require('../utils/logger');
 const notificationService = require('../services/notificationService');
+const otpService = require('../services/otpService');
 const { emitToCoach, disconnectUser } = require('../realtime/emit');
 
 const BCRYPT_COST = 10;
@@ -313,6 +314,49 @@ exports.remove = asyncHandler(async (req, res) => {
     id: String(user._id),
     isActive: false,
     socketsDisconnected: disconnected,
+  });
+});
+
+/* POST /api/users/generate-otp — admin support OTP (configurable expiry, default 1 min) */
+exports.generateOtp = asyncHandler(async (req, res) => {
+  const { User } = require('../models');
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const purpose = req.body.purpose || 'reset';
+  const ttlMinutes = Number(req.body.ttlMinutes) || 1;
+  const ttlSeconds = ttlMinutes * 60;
+
+  const user = await User.findOne({ email });
+  if (!user) {
+    throw new ApiError(404, 'USER_NOT_FOUND', 'No account found with that email address');
+  }
+  if (!user.isActive) {
+    throw new ApiError(400, 'ACCOUNT_DISABLED', 'That account has been deactivated');
+  }
+
+  const issued = await otpService.issue({
+    user,
+    purpose,
+    channel: 'email',
+    destination: user.email,
+    ttlSeconds,
+    skipDeliver: true,
+  });
+
+  logger.info(
+    { userId: String(user._id), email: user.email, purpose, by: String(req.user._id), ttlMinutes, ttlSeconds },
+    '[users] support OTP generated',
+  );
+
+  return ok(res, {
+    code: issued.code,
+    userId: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    purpose,
+    expiresAt: issued.expiresAt.toISOString(),
+    ttlMinutes,
+    ttlSeconds,
   });
 });
 

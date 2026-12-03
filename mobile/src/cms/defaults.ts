@@ -56,7 +56,7 @@ export const defaultContent: Record<string, string> = {
   'auth.register.phone_label': 'Phone',
   'auth.register.password_label': 'Password',
   'auth.register.submit': 'Create account & verify',
-  'auth.register.otp_hint': "We'll send a one-time code to verify you",
+  'auth.register.otp_hint': 'After signing up, ask support for your 4-digit verification OTP',
   /* extra */
   'auth.register.name_ph': 'Elie Saide',
   'auth.register.email_ph': 'you@email.com',
@@ -70,12 +70,11 @@ export const defaultContent: Record<string, string> = {
   /* ---------------- auth: forgot ---------------- */
   'auth.forgot.title': 'Reset password',
   'auth.forgot.subtitle':
-    "Enter your email or phone and we'll send a one-time verification code.",
-  'auth.forgot.via_email': 'Send via Email',
-  'auth.forgot.via_sms': 'Send via SMS',
-  'auth.forgot.submit': 'Send code',
+    'Enter the email address you signed up with, then ask support for your 4-digit OTP.',
+  'auth.forgot.via_email': 'Email',
+  'auth.forgot.submit': 'Continue',
   /* extra */
-  'auth.forgot.err_identifier': 'Enter a valid email or phone',
+  'auth.forgot.err_identifier': 'Enter a valid email address',
   'auth.forgot.confirm_label': 'Confirm new password',
   'auth.forgot.err_confirm': 'Passwords do not match',
   'auth.forgot.reset_title': 'Choose a new password',
@@ -85,7 +84,7 @@ export const defaultContent: Record<string, string> = {
 
   /* ---------------- auth: otp ---------------- */
   'auth.otp.title': 'Verify code',
-  'auth.otp.subtitle': 'We sent a 4-digit code to {dest}.',
+  'auth.otp.subtitle': 'Ask support for the 4-digit OTP code for {dest}.',
   'auth.otp.resend_q': "Didn't get it?",
   'auth.otp.resend': 'Resend code',
   'auth.otp.submit': 'Verify',

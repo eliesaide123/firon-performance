@@ -73,7 +73,7 @@ export const FP_Alert: React.FC<FP_AlertProps> = ({ alert, onDismiss }) => {
 
       {alert.message ? <Text style={styles.message}>{alert.message}</Text> : null}
 
-      {alert.technical ? (
+      {__DEV__ && alert.technical ? (
         <Text style={[FP_TYPE.mono, styles.technical]} numberOfLines={3}>
           {alert.technical}
         </Text>

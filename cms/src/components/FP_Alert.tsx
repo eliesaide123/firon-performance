@@ -59,7 +59,9 @@ export default function FP_Alert({ alert, onDismiss }: FP_AlertProps) {
         ) : null}
       </div>
 
-      {alert.technical ? <div className="fp-alert__technical">{alert.technical}</div> : null}
+      {import.meta.env.DEV && alert.technical ? (
+        <div className="fp-alert__technical">{alert.technical}</div>
+      ) : null}
 
       <div className="fp-alert__actions">
         {alert.actions?.length ? alert.actions.map((action, i) => (

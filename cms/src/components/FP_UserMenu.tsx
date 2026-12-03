@@ -25,7 +25,7 @@ export default function FP_UserMenu() {
       >
         <FP_Avatar name={user?.name} src={user?.avatarUrl} size={22} />
         <span className="truncate usermenu__name">{user?.name ?? 'Account'}</span>
-        <ChevronDown size={13} />
+        <ChevronDown size={13} className="usermenu__chev" />
       </button>
 
       {open ? (

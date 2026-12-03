@@ -12,13 +12,11 @@
 import React, { useCallback, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { api } from '@firon/shared';
 import {
   FP_Button,
-  FP_CmsText,
   FP_FieldError,
+  FP_Label,
   FP_OtpInput,
-  FP_Row,
   FP_Screen,
   useToast,
 } from '../../components';
@@ -28,16 +26,15 @@ import log from '../../log';
 import { FP_COLORS } from '../../theme';
 import type { RootStackParamList } from '../../navigation/types';
 import FP_AuthHeader from './components/FP_AuthHeader';
-import FP_AuthLink from './components/FP_AuthLink';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Otp'>;
 
 const CODE_LENGTH = 4;
 
 export const OtpScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { userId, destination, purpose, channel = 'email', identifier } = route.params;
+  const { userId, destination, purpose, identifier } = route.params;
   const { t } = useContent();
-  const { verifyOtp, forgotPassword } = useAuth();
+  const { verifyOtp } = useAuth();
   const { toast } = useToast();
 
   const [code, setCode] = useState('');
@@ -89,29 +86,18 @@ export const OtpScreen: React.FC<Props> = ({ navigation, route }) => {
     [code, userId, identifier, destination, purpose, verifyOtp, navigation, toast, t],
   );
 
-  const resend = useCallback(async () => {
-    try {
-      if (userId) {
-        await api.auth.resendOtp({ userId, purpose, channel });
-      } else if (identifier) {
-        await forgotPassword({ identifier, channel });
-      }
-      toast(t('auth.otp.toast_resent'));
-    } catch (err) {
-      log.info('resend-otp failed', (err as { code?: string }).code);
-    }
-  }, [userId, identifier, purpose, channel, forgotPassword, toast, t]);
+  const isReset = purpose === 'reset';
+  const targetLabel = identifier ?? destination;
 
   return (
     <FP_Screen testID="screen-otp">
       <FP_AuthHeader titleKey="auth.otp.title" onBack={() => navigation.goBack()} />
 
-      <FP_CmsText
-        k="auth.otp.subtitle"
-        vars={{ dest: destination }}
-        variant="sub"
-        style={styles.subtitle}
-      />
+      <FP_Label style={styles.resetSubtitle}>
+        {isReset
+          ? `Ask support for your 4-digit password reset OTP for ${targetLabel}.`
+          : `Ask support for your 4-digit account verification OTP for ${targetLabel}.`}
+      </FP_Label>
 
       <FP_OtpInput
         testID="otp-input"
@@ -130,10 +116,9 @@ export const OtpScreen: React.FC<Props> = ({ navigation, route }) => {
       />
       <FP_FieldError message={error ?? ''} visible={Boolean(error)} />
 
-      <FP_Row between align="center" style={styles.resendRow}>
-        <FP_CmsText k="auth.otp.resend_q" style={styles.resendQ} />
-        <FP_AuthLink k="auth.otp.resend" onPress={() => void resend()} />
-      </FP_Row>
+      <FP_Label style={styles.supportHint}>
+        Code expired or didn&apos;t receive one? Ask support to generate a new OTP.
+      </FP_Label>
 
       <FP_Button
         guestAllowed
@@ -143,19 +128,15 @@ export const OtpScreen: React.FC<Props> = ({ navigation, route }) => {
         onPress={() => void submit()}
         style={styles.submit}
       />
-
-      <FP_CmsText k="auth.otp.demo_hint" variant="tiny" style={styles.hint} />
     </FP_Screen>
   );
 };
 
 const styles = StyleSheet.create({
-  subtitle: { marginTop: 8 },
+  resetSubtitle: { marginTop: 8, fontSize: 14, color: FP_COLORS.muted, lineHeight: 20 },
   otp: { marginTop: 20 },
-  resendRow: { marginTop: 16 },
-  resendQ: { fontSize: 13, color: FP_COLORS.muted },
+  supportHint: { marginTop: 14, fontSize: 12, color: FP_COLORS.muted, textAlign: 'center', lineHeight: 18 },
   submit: { marginTop: 20 },
-  hint: { textAlign: 'center', marginTop: 12 },
 });
 
 export default OtpScreen;

@@ -63,13 +63,16 @@ async function deliver(channel, destination, code, purpose) {
  * Creates (or refreshes) an OTP for a user and delivers it.
  * Returns { destination, maskedDestination, channel, code (dev only), expiresAt }.
  */
-async function issue({ user, purpose = 'verify', channel, destination }) {
+async function issue({ user, purpose = 'verify', channel, destination, ttlSeconds, skipDeliver = false }) {
   const { Otp } = require('../models');
   const ch = resolveChannel(destination || destinationFor(user, channel), channel);
   const dest = destination || destinationFor(user, ch);
   if (!dest) throw new ApiError(400, 'NO_DESTINATION', 'No email or phone on file to send a code to');
 
-  const expiresAt = new Date(Date.now() + env.OTP_TTL_MINUTES * 60 * 1000);
+  const ttlMs = Number.isFinite(Number(ttlSeconds)) && Number(ttlSeconds) > 0
+    ? Number(ttlSeconds) * 1000
+    : env.OTP_TTL_MINUTES * 60 * 1000;
+  const expiresAt = new Date(Date.now() + ttlMs);
   let code;
 
   if (typeof Otp.issue === 'function') {
@@ -79,7 +82,8 @@ async function issue({ user, purpose = 'verify', channel, destination }) {
       destination: dest,
       channel: ch,
       purpose,
-      ttlMinutes: env.OTP_TTL_MINUTES,
+      ttlMinutes: ttlMs / 60000,
+      ttlSeconds: ttlMs / 1000,
     });
     code = (res && (res.code || res.plainCode || res.rawCode))
       || (typeof res === 'string' ? res : null);
@@ -94,19 +98,22 @@ async function issue({ user, purpose = 'verify', channel, destination }) {
 
   if (env.isDev) {
     logger.info(
-      { userId: String(user._id), purpose, channel: ch, destination: dest, code },
+      { userId: String(user._id), purpose, channel: ch, destination: dest, code, ttlSeconds: Math.round(ttlMs / 1000) },
       `[otp] DEV CODE for ${dest} = ${code} (purpose ${purpose}); '${env.OTP_DEV_CODE}' is also accepted`,
     );
   }
 
-  await deliver(ch, dest, code, purpose);
+  if (!skipDeliver) {
+    await deliver(ch, dest, code, purpose);
+  }
 
   return {
     destination: dest,
     maskedDestination: maskDestination(dest),
     channel: ch,
     expiresAt,
-    // Only ever leaked outside production, and only to make the demo usable.
+    code,
+    // Only ever leaked outside production on public endpoints.
     devCode: env.isDev ? code : undefined,
   };
 }

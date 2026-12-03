@@ -13,6 +13,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { isFPError } from '@firon/shared';
 import FP_AuthProvider, { useAuth } from './context/AuthContext.jsx';
 import FP_SocketProvider from './context/SocketContext.jsx';
+import FP_SupportOtpProvider from './context/SupportOtpContext.jsx';
 import {
   FP_AlertProvider, FP_AppShell, FP_ErrorBoundary, FP_ToastProvider,
 } from './components/index.ts';
@@ -27,6 +28,7 @@ import Videos from './pages/Videos.jsx';
 import Categories from './pages/Categories.jsx';
 import Exercises from './pages/Exercises.jsx';
 import Users from './pages/Users.jsx';
+import Otps from './pages/Otps.jsx';
 import Clients from './pages/Clients.jsx';
 import PlansTraining from './pages/PlansTraining.jsx';
 import PlansDiet from './pages/PlansDiet.jsx';
@@ -61,48 +63,54 @@ export default function App() {
         <FP_AlertProvider>
           <FP_AuthProvider>
             <FP_SocketProvider>
-              <FP_ErrorBoundary>
-                <Routes>
-                  <Route path="/login" element={<Login />} />
+              <FP_SupportOtpProvider>
+                <FP_ErrorBoundary>
+                  <Routes>
+                    <Route path="/login" element={<Login />} />
 
-                  <Route
-                    element={(
-                      <ProtectedRoute>
-                        <FP_AppShell />
-                      </ProtectedRoute>
-                    )}
-                  >
-                    <Route index element={<RoleHome />} />
-                    <Route path="clients" element={<Clients />} />
-                    <Route path="media" element={<Media />} />
-                    <Route path="exercises" element={<Exercises />} />
-                    <Route path="plans/training" element={<PlansTraining />} />
-                    <Route path="plans/diet" element={<PlansDiet />} />
-                    <Route path="notifications" element={<Notifications />} />
-                    <Route path="settings" element={<Settings />} />
+                    <Route
+                      element={(
+                        <ProtectedRoute>
+                          <FP_AppShell />
+                        </ProtectedRoute>
+                      )}
+                    >
+                      <Route index element={<RoleHome />} />
+                      <Route path="clients" element={<Clients />} />
+                      <Route path="media" element={<Media />} />
+                      <Route path="exercises" element={<Exercises />} />
+                      <Route path="plans/training" element={<PlansTraining />} />
+                      <Route path="plans/diet" element={<PlansDiet />} />
+                      <Route path="notifications" element={<Notifications />} />
+                      <Route path="settings" element={<Settings />} />
 
-                    {/* admin-only surfaces */}
-                    <Route
-                      path="content"
-                      element={<ProtectedRoute role="admin"><Content /></ProtectedRoute>}
-                    />
-                    <Route
-                      path="videos"
-                      element={<ProtectedRoute role="admin"><Videos /></ProtectedRoute>}
-                    />
-                    <Route
-                      path="categories"
-                      element={<ProtectedRoute role="admin"><Categories /></ProtectedRoute>}
-                    />
-                    <Route
-                      path="users"
-                      element={<ProtectedRoute role="admin"><Users /></ProtectedRoute>}
-                    />
+                      {/* admin-only surfaces */}
+                      <Route
+                        path="content"
+                        element={<ProtectedRoute role="admin"><Content /></ProtectedRoute>}
+                      />
+                      <Route
+                        path="videos"
+                        element={<ProtectedRoute role="admin"><Videos /></ProtectedRoute>}
+                      />
+                      <Route
+                        path="categories"
+                        element={<ProtectedRoute role="admin"><Categories /></ProtectedRoute>}
+                      />
+                      <Route
+                        path="users"
+                        element={<ProtectedRoute role="admin"><Users /></ProtectedRoute>}
+                      />
+                      <Route
+                        path="otps"
+                        element={<ProtectedRoute role="admin"><Otps /></ProtectedRoute>}
+                      />
 
-                    <Route path="*" element={<NotFound />} />
-                  </Route>
-                </Routes>
-              </FP_ErrorBoundary>
+                      <Route path="*" element={<NotFound />} />
+                    </Route>
+                  </Routes>
+                </FP_ErrorBoundary>
+              </FP_SupportOtpProvider>
             </FP_SocketProvider>
           </FP_AuthProvider>
         </FP_AlertProvider>

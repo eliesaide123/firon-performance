@@ -82,6 +82,7 @@ export { default as FP_Sidebar } from './FP_Sidebar';
 export { default as FP_Topbar } from './FP_Topbar';
 export { default as FP_AppShell } from './FP_AppShell';
 export { default as FP_NotificationsBell } from './FP_NotificationsBell';
+export { default as FP_SupportOtpButton } from './FP_SupportOtpButton';
 export { default as FP_UserMenu } from './FP_UserMenu';
 
 /* types */

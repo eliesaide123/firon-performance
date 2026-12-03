@@ -12,6 +12,7 @@ router.use(requireAuth, requireRole('admin'));
 
 router.get('/', validate(v.listQuery, 'query'), ctrl.list);
 router.post('/', validate(v.create), ctrl.create);
+router.post('/generate-otp', validate(v.generateOtp), ctrl.generateOtp);
 
 router.patch('/:id/active', validate(common.idParam, 'params'), validate(v.setActive), ctrl.setActive);
 router.post('/:id/reset-password', validate(common.idParam, 'params'), validate(v.resetPassword), ctrl.resetPassword);

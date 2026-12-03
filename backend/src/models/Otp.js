@@ -60,7 +60,7 @@ function generateCode() {
  * @returns {Promise<{otp: Document, code: string}>} `code` is the PLAINTEXT code —
  *          send it, log it in dev, never persist it.
  */
-otpSchema.statics.issue = async function issue({ userId, destination, channel = 'email', purpose = 'verify' }) {
+otpSchema.statics.issue = async function issue({ userId, destination, channel = 'email', purpose = 'verify', ttlSeconds }) {
   if (!destination) throw new Error('Otp.issue: destination is required');
 
   const invalidate = { purpose, consumedAt: null };
@@ -70,7 +70,10 @@ otpSchema.statics.issue = async function issue({ userId, destination, channel = 
 
   const code = generateCode();
   const codeHash = await bcrypt.hash(code, BCRYPT_COST);
-  const expiresAt = new Date(Date.now() + ttlMinutes() * 60 * 1000);
+  const ttlMs = Number.isFinite(Number(ttlSeconds)) && Number(ttlSeconds) > 0
+    ? Number(ttlSeconds) * 1000
+    : ttlMinutes() * 60 * 1000;
+  const expiresAt = new Date(Date.now() + ttlMs);
 
   const otp = await this.create({
     userId: userId || undefined,

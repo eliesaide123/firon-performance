@@ -504,6 +504,22 @@ export const api = {
     resetPassword(id: string, body: { password: string }, o?: CallOptions): Promise<{ ok: true }> {
       return http.post(`/users/${id}/reset-password`, body, { successMessage: 'Password reset', ...o });
     },
+    generateOtp(
+      body: { email: string; purpose?: OtpPurpose; ttlMinutes?: number },
+      o?: CallOptions,
+    ): Promise<{
+      code: string;
+      userId: string;
+      name: string;
+      email: string;
+      role: string;
+      purpose: OtpPurpose;
+      expiresAt: string;
+      ttlMinutes: number;
+      ttlSeconds: number;
+    }> {
+      return http.post('/users/generate-otp', body, { showAlert: false, ...o });
+    },
     remove(id: string, o?: CallOptions): Promise<{ ok: true }> {
       return http.del(`/users/${id}`, undefined, o);
     },
