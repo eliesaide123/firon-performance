@@ -10,7 +10,7 @@ const { absoluteUrl } = require('../utils/urls');
 const logger = require('../utils/logger');
 const notificationService = require('../services/notificationService');
 const otpService = require('../services/otpService');
-const { emitToCoach, disconnectUser } = require('../realtime/emit');
+const { emitToCoach, emitToUser, disconnectUser } = require('../realtime/emit');
 
 const BCRYPT_COST = 10;
 
@@ -204,8 +204,27 @@ exports.update = asyncHandler(async (req, res) => {
 
   const nextTrainerId = idOf(user.clientProfile && user.clientProfile.trainerId);
   if (nextTrainerId !== previousTrainerId) {
+    if (user.role === 'client' && nextTrainerId) {
+      const { TrainingPlan, DietPlan } = require('../models');
+      await Promise.all([
+        TrainingPlan.updateMany(
+          { clientId: user._id, status: { $in: ['active', 'draft'] } },
+          { $set: { trainerId: nextTrainerId } },
+        ),
+        DietPlan.updateMany(
+          { clientId: user._id, status: { $in: ['active', 'draft'] } },
+          { $set: { trainerId: nextTrainerId } },
+        ),
+      ]);
+    }
     if (previousTrainerId) emitToCoach(previousTrainerId, 'roster:updated', { trainerId: previousTrainerId });
     if (nextTrainerId) await announceRosterChange(nextTrainerId, user, 'assigned');
+    if (user.role === 'client') {
+      emitToUser(user._id, 'roster:updated', {
+        clientId: String(user._id),
+        trainerId: nextTrainerId || null,
+      });
+    }
   } else if (nextTrainerId) {
     emitToCoach(nextTrainerId, 'roster:updated', { trainerId: nextTrainerId });
   }

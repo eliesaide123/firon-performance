@@ -160,7 +160,9 @@ export default function Login() {
     <div className="login">
       <div className="login__card">
         <div className="login__brand">
-          <span className="sidebar__mark login__mark">◈</span>
+          <span className="sidebar__mark login__mark" style={{ padding: 0, overflow: 'hidden' }}>
+            <img src="/icon-192.png" alt="Firon Performance" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          </span>
           <div>
             <div className="login__wordmark">Firon Performance</div>
             <div className="small muted">Train. Track. Transform.</div>

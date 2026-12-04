@@ -5,7 +5,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { navForRole } from '../lib/navItems.js';
 import { APP_VERSION } from '../lib/constants.js';
-import FP_Icon from './FP_Icon';
 import FP_IconButton from './FP_IconButton';
 
 export interface FP_SidebarProps {
@@ -27,7 +26,9 @@ export default function FP_Sidebar({ collapsed, onToggle, open }: FP_SidebarProp
       aria-label="Main navigation"
     >
       <div className="sidebar__brand">
-        <span className="sidebar__mark"><FP_Icon glyph="logo" size={16} tone="onAccent" /></span>
+        <span className="sidebar__mark" style={{ padding: 0, overflow: 'hidden' }}>
+          <img src="/icon-192.png" alt="Firon Performance" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+        </span>
         {collapsed ? null : (
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="sidebar__name truncate">Firon Performance</div>
