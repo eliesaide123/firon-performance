@@ -124,4 +124,9 @@ export async function unregisterPushToken(): Promise<void> {
   }
 }
 
+/** Clear the locally remembered token after the backend has already removed it. */
+export async function forgetPushToken(): Promise<void> {
+  await remember(null);
+}
+
 export default registerPushTokenForSession;

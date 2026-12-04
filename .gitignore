@@ -10,6 +10,8 @@ node_modules/
 .env.*.local
 !.env.example
 backend/.env.production
+mobile/android/keystore.properties
+mobile/android/app/upload-keystore.jks
 
 # build
 dist/

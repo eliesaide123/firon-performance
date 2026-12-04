@@ -2,9 +2,9 @@
  * Client · Profile (docs/prototype.html `SCREENS.profile`).
  *
  * Avatar card (name · email · phone · plan badge) → body measurements incl. the API-computed BMI →
- * my goals → "Edit my details" (the Onboarding screen in edit mode) → log out.
+ * my goals → "Edit my details" (the Onboarding screen in edit mode) → account actions.
  *
- * In guest preview the badge becomes `guest.profile_badge` and the log-out button is replaced by
+ * In guest preview the badge becomes `guest.profile_badge` and account actions are replaced by
  * `guest.profile_cta`, which the FP_ gate turns into the login modal (CONTRACT §13).
  */
 import React, { useCallback, useState } from 'react';
@@ -19,6 +19,7 @@ import {
   FP_Card,
   FP_KeyValueRow,
   FP_Screen,
+  fpConfirm,
 } from '../../components';
 import { useAuth } from '../../auth/AuthProvider';
 import { useContent } from '../../cms/ContentProvider';
@@ -41,9 +42,10 @@ export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const { t } = useContent();
   const { toast } = useToast();
-  const { logout } = useAuth();
+  const { logout, deactivateAccount } = useAuth();
   const { isGuest, user, displayName } = useClientContext();
   const [signingOut, setSigningOut] = useState(false);
+  const [deactivatingAccount, setDeactivatingAccount] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
 
   const profile = isGuest ? PREVIEW_CLIENT_PROFILE : user?.clientProfile;
@@ -66,6 +68,25 @@ export const ProfileScreen: React.FC = () => {
       setSigningOut(false);
     }
   }, [logout, toast, t]);
+
+  const deleteAccount = useCallback(async () => {
+    const confirmed = await fpConfirm({
+      title: t('profile.delete_confirm_title'),
+      message: '',
+      confirmLabel: t('common.cta_yes'),
+      cancelLabel: t('common.cta_no'),
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    setDeactivatingAccount(true);
+    try {
+      await deactivateAccount();
+      toast(t('profile.toast_deactivated'));
+    } finally {
+      setDeactivatingAccount(false);
+    }
+  }, [deactivateAccount, toast, t]);
 
   return (
     <FP_Screen bottomInset={TAB_BAR_CLEARANCE}>
@@ -137,6 +158,15 @@ export const ProfileScreen: React.FC = () => {
           variant="ghost"
           title="Change password"
           onPress={() => setPwOpen(true)}
+          style={styles.blockSm}
+        />
+      ) : null}
+      {!isGuest && user?.role === 'client' ? (
+        <FP_Button
+          variant="danger"
+          title={t('profile.cta_delete_account')}
+          loading={deactivatingAccount}
+          onPress={() => void deleteAccount()}
           style={styles.blockSm}
         />
       ) : null}

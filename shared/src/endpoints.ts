@@ -289,6 +289,9 @@ export const api = {
     get(o?: CallOptions): Promise<User> {
       return http.get<User>('/profile', o);
     },
+    deactivateAccount(o?: CallOptions): Promise<{ deactivated: boolean; isActive: boolean }> {
+      return http.del<{ deactivated: boolean; isActive: boolean }>('/profile/account', undefined, o);
+    },
     update(body: { name?: string; email?: string; phone?: string; avatarUrl?: string }, o?: CallOptions): Promise<User> {
       return http.put<User>('/profile', body, o);
     },

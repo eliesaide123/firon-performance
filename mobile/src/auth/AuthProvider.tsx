@@ -25,7 +25,7 @@ import type {
 import tokenStore from './tokenStore';
 import { STORAGE_KEYS } from '../config';
 import log from '../log';
-import { unregisterPushToken } from '../push/tokenRegistration';
+import { forgetPushToken, unregisterPushToken } from '../push/tokenRegistration';
 
 export type BootState = 'booting' | 'ready';
 
@@ -58,6 +58,7 @@ interface AuthContextValue {
   forgotPassword: (payload: { identifier: string; channel: 'email' | 'sms' }) => Promise<string>;
   resetPassword: (payload: { resetToken: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
+  deactivateAccount: () => Promise<void>;
   refreshMe: () => Promise<User | null>;
   /** Locally patch the cached user (after saving details, editing a profile…). */
   patchUser: (patch: Partial<User>) => void;
@@ -244,6 +245,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await clearSession();
   }, [clearSession]);
 
+  const deactivateAccount = useCallback(async () => {
+    await api.profile.deactivateAccount();
+    await forgetPushToken();
+    await clearSession();
+  }, [clearSession]);
+
   const refreshMe = useCallback(async (): Promise<User | null> => {
     try {
       const { user: fresh, unreadNotifications: unread } = await api.auth.me({ showAlert: false });
@@ -293,6 +300,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       forgotPassword,
       resetPassword,
       logout,
+      deactivateAccount,
       refreshMe,
       patchUser,
     }),
@@ -308,6 +316,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       forgotPassword,
       resetPassword,
       logout,
+      deactivateAccount,
       refreshMe,
       patchUser,
     ],

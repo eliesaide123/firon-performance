@@ -10,7 +10,7 @@ import { Platform } from 'react-native';
  * Override `HOST_OVERRIDE` (e.g. 'http://192.168.1.20:4000') when running on a
  * physical device on the same LAN.
  */
-const HOST_OVERRIDE: string | null = null;
+const HOST_OVERRIDE: string | null = 'https://firon-performance-backend.onrender.com';
 
 const defaultHost = Platform.select({
   ios: 'https://transactions-another-coaching-unlock.trycloudflare.com',

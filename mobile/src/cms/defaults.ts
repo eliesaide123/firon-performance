@@ -24,6 +24,8 @@ export const defaultContent: Record<string, string> = {
   'common.cta_done': 'Done',
   'common.cta_edit': 'Edit',
   'common.cta_got_it': 'Got it',
+  'common.cta_yes': 'Yes',
+  'common.cta_no': 'No',
   'common.loading': 'Loading…',
   'common.retry': 'Try again',
   'common.error_generic': 'Something went wrong',
@@ -265,6 +267,9 @@ export const defaultContent: Record<string, string> = {
   'profile.my_goals': 'My goals',
   'profile.cta_edit': 'Edit my details',
   'profile.cta_logout': 'Log out',
+  'profile.cta_delete_account': 'Delete account',
+  'profile.delete_confirm_title': 'Are you sure you want to delete?',
+  'profile.toast_deactivated': 'Your account has been deactivated.',
   'profile.badge_client': 'Client · Premium plan',
   /* extra */
   'profile.row_gender_age': 'Gender · Age',

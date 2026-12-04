@@ -6,7 +6,7 @@ const ApiError = require('../utils/ApiError');
 const { ok } = require('../utils/respond');
 const { todayKey } = require('../utils/text');
 const { publicUser, populateTrainer } = require('./auth.controller');
-const { emitToCoach } = require('../realtime/emit');
+const { emitToCoach, disconnectUser } = require('../realtime/emit');
 
 /* GET /api/profile */
 exports.get = asyncHandler(async (req, res) => {
@@ -19,6 +19,24 @@ exports.get = asyncHandler(async (req, res) => {
       ? Math.round((cp.weightKg / ((cp.heightCm / 100) ** 2)) * 10) / 10
       : null,
   });
+});
+
+/* DELETE /api/profile/account — deactivate the signed-in client account */
+exports.deactivateAccount = asyncHandler(async (req, res) => {
+  const user = req.user;
+  user.isActive = false;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  user.fcmTokens = [];
+  await user.save();
+
+  const trainerId = user.clientProfile && user.clientProfile.trainerId;
+  if (trainerId) {
+    const id = String(trainerId);
+    emitToCoach(id, 'roster:updated', { trainerId: id });
+  }
+  await disconnectUser(user._id);
+
+  return ok(res, { deactivated: true, isActive: false });
 });
 
 /* PUT /api/profile — name / email / phone / avatar / locale */
