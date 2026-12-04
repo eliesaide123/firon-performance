@@ -36,15 +36,15 @@ const SocketContext = createContext<SocketContextValue>({
 });
 
 export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { signedIn, role, user, logout } = useAuth();
+  const { signedIn, role, user, logout, refreshMe } = useAuth();
   const { toast } = useToast();
   const { setUnread, refreshUnread, showBanner } = useNotificationsBadge();
   const { t } = useContent();
   const [connected, setConnected] = useState(false);
 
   /* Handlers read the latest callbacks through a ref so subscriptions are set up once. */
-  const cb = useRef({ toast, setUnread, refreshUnread, showBanner, t, logout });
-  cb.current = { toast, setUnread, refreshUnread, showBanner, t, logout };
+  const cb = useRef({ toast, setUnread, refreshUnread, showBanner, t, logout, refreshMe });
+  cb.current = { toast, setUnread, refreshUnread, showBanner, t, logout, refreshMe };
 
   /* ---- connect / disconnect with the session ---- */
   useEffect(() => {
@@ -210,7 +210,13 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         queryCache.invalidate(QK.clientDetail(evt.clientId));
       }
     });
-    on('roster:updated', refreshRoster);
+    on('roster:updated', () => {
+      refreshRoster();
+      if (role === 'client') {
+        void cb.current.refreshMe();
+        queryCache.invalidate(QK.trainingPlan, QK.dietPlan, QK.nutritionToday);
+      }
+    });
     on('presence:update', refreshRoster);
 
     return () => offs.forEach(off => off());

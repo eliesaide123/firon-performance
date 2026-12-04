@@ -18,6 +18,7 @@ import {
   FP_EmptyState,
   FP_ErrorState,
   FP_Icon,
+  FP_IconButton,
   FP_KeyValueRow,
   FP_ListItem,
   FP_Row,
@@ -27,6 +28,7 @@ import {
 } from '../../components';
 import { useAuth } from '../../auth/AuthProvider';
 import { useContent } from '../../cms/ContentProvider';
+import { useNotifications } from '../../store/NotificationsProvider';
 import useResource from '../../store/useResource';
 import { QK } from '../../store/queryCache';
 import { FP_COLORS, FP_SPACING } from '../../theme';
@@ -62,6 +64,7 @@ export interface ClientsScreenProps {
 const ClientsScreen: React.FC<ClientsScreenProps> = ({ navigation }) => {
   const { t } = useContent();
   const { user } = useAuth();
+  const { unread } = useNotifications();
   const [openId, setOpenId] = useState<string | null>(null);
 
   const roster = useResource<RosterEntry[]>(QK.roster, () => api.clients.roster());
@@ -105,6 +108,24 @@ const ClientsScreen: React.FC<ClientsScreenProps> = ({ navigation }) => {
       left={<FP_Avatar name={user?.name ?? ''} size={44} />}
       eyebrow={t('pt.roster.portal_label')}
       title={t('pt.roster.coach_prefix', { first: fpFirstName(user?.name) })}
+      right={
+        <FP_IconButton
+          accessibilityLabel={t('notifications.title')}
+          onPress={() => navigation?.navigate('Notifications')}
+          badge={
+            unread > 0 ? (
+              <FP_Badge
+                label={String(unread)}
+                tone="danger"
+                style={styles.bellBadge}
+                textStyle={styles.bellBadgeText}
+              />
+            ) : undefined
+          }
+        >
+          <FP_Icon name="bell" size={19} color={FP_COLORS.text} />
+        </FP_IconButton>
+      }
     />
   );
 
@@ -292,6 +313,8 @@ const styles = StyleSheet.create({
   sheetCard: { marginTop: FP_SPACING.sm },
   sheetCta: { marginTop: FP_SPACING.xl },
   sheetCtaSecondary: { marginTop: FP_SPACING.md },
+  bellBadge: { paddingHorizontal: 5, paddingVertical: 1, minWidth: 18 },
+  bellBadgeText: { fontSize: 9.5 },
 });
 
 export default ClientsScreen;

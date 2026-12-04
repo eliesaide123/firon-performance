@@ -85,19 +85,17 @@ exports.register = asyncHandler(async (req, res) => {
     if (existing.isVerified) {
       throw new ApiError(409, 'EMAIL_IN_USE', 'An account with that email already exists');
     }
-    // Un-verified signup being retried: refresh the password + resend the code.
+    // Un-verified signup being retried: refresh the password and let support issue the verify OTP.
     existing.name = name;
     existing.phone = phone || existing.phone;
     existing.passwordHash = await bcrypt.hash(password, BCRYPT_COST);
     await existing.save();
-    const sent = await otpService.issue({ user: existing, purpose: 'verify' });
     return created(res, {
       userId: String(existing._id),
       otpSent: true,
-      destination: sent.destination,
-      maskedDestination: sent.maskedDestination,
-      channel: sent.channel,
-      devCode: sent.devCode,
+      destination: existing.email,
+      maskedDestination: otpService.maskDestination(existing.email),
+      channel: 'email',
     });
   }
 
@@ -122,17 +120,15 @@ exports.register = asyncHandler(async (req, res) => {
     clientProfile: { trainerId, onboardingCompleted: false },
   });
 
-  const sent = await otpService.issue({ user, purpose: 'verify' });
-
+  // Support-assisted verification: admin generates the 1-minute verify OTP from the CMS.
   logger.info({ userId: String(user._id), email }, '[auth] registered');
 
   return created(res, {
     userId: String(user._id),
     otpSent: true,
-    destination: sent.destination,
-    maskedDestination: sent.maskedDestination,
-    channel: sent.channel,
-    devCode: sent.devCode,
+    destination: user.email,
+    maskedDestination: otpService.maskDestination(user.email),
+    channel: 'email',
   });
 });
 
@@ -220,7 +216,7 @@ exports.verifyOtp = asyncHandler(async (req, res) => {
 /* POST /api/auth/forgot-password                                     */
 /* ------------------------------------------------------------------ */
 exports.forgotPassword = asyncHandler(async (req, res) => {
-  const { identifier, channel } = req.body;
+  const { identifier } = req.body;
   const user = await findByIdentifier(identifier);
 
   if (!user) {
@@ -229,18 +225,20 @@ exports.forgotPassword = asyncHandler(async (req, res) => {
     return ok(res, {
       otpSent: true,
       destination: otpService.maskDestination(identifier),
-      channel: channel || 'email',
+      channel: 'email',
     });
   }
 
-  const sent = await otpService.issue({ user, purpose: 'reset', channel });
+  // Support-assisted reset flow: do not overwrite an active OTP that an admin
+  // may have just generated for this user. The admin generates the 1-minute
+  // reset OTP from the CMS shell and shares it with the client.
+  const dest = user.email || identifier;
   return ok(res, {
     userId: String(user._id),
     otpSent: true,
-    destination: sent.destination,
-    maskedDestination: sent.maskedDestination,
-    channel: sent.channel,
-    devCode: sent.devCode,
+    destination: dest,
+    maskedDestination: otpService.maskDestination(dest),
+    channel: 'email',
   });
 });
 

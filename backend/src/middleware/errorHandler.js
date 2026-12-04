@@ -9,7 +9,10 @@ const { cleanupFile } = require('./upload');
 
 /** 404 for anything that fell through the router. */
 function notFoundHandler(req, res) {
-  return fail(res, 404, 'NOT_FOUND', `No route for ${req.method} ${req.originalUrl}`);
+  const message = env.isProd
+    ? 'The requested resource was not found'
+    : `No route for ${req.method} ${req.originalUrl}`;
+  return fail(res, 404, 'NOT_FOUND', message);
 }
 
 /** Translates whatever was thrown into { status, code, message, details }. */

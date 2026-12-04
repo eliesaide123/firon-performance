@@ -51,6 +51,7 @@ const env = {
   CLOUDINARY_API_SECRET: (process.env.CLOUDINARY_API_SECRET || '').trim(),
   CLOUDINARY_FOLDER: (process.env.CLOUDINARY_FOLDER || 'firon-performance').trim(),
 
+  FIREBASE_SERVICE_ACCOUNT_JSON: (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '').trim(),
   FIREBASE_SERVICE_ACCOUNT_PATH: path.isAbsolute(process.env.FIREBASE_SERVICE_ACCOUNT_PATH || '')
     ? process.env.FIREBASE_SERVICE_ACCOUNT_PATH
     : path.resolve(

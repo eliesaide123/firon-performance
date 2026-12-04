@@ -13,9 +13,9 @@ import { Platform } from 'react-native';
 const HOST_OVERRIDE: string | null = null;
 
 const defaultHost = Platform.select({
-  ios: 'http://localhost:4000',
-  android: 'http://localhost:4000',
-  default: 'http://localhost:4000',
+  ios: 'https://transactions-another-coaching-unlock.trycloudflare.com',
+  android: 'https://transactions-another-coaching-unlock.trycloudflare.com',
+  default: 'https://transactions-another-coaching-unlock.trycloudflare.com',
 });
 
 export const SERVER_URL = HOST_OVERRIDE ?? defaultHost;

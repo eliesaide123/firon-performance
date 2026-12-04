@@ -46,9 +46,13 @@ export function registerBackgroundMessageHandler(): void {
 
   try {
     const messaging = require('@react-native-firebase/messaging') as MessagingModule;
-    const app = require('@react-native-firebase/app').default as { apps: unknown[] };
+    const appMod = require('@react-native-firebase/app') as {
+      getApps?: () => unknown[];
+      default?: { apps?: unknown[] };
+    };
+    const apps = typeof appMod.getApps === 'function' ? appMod.getApps() : appMod.default?.apps;
 
-    if (!app.apps || app.apps.length === 0) {
+    if (!apps || apps.length === 0) {
       log.warn(
         'Firebase not configured — skipping setBackgroundMessageHandler. ' +
           'Add ios/GoogleService-Info.plist and android/app/google-services.json to enable push.',

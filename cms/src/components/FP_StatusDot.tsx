@@ -22,7 +22,7 @@ export default function FP_StatusDot({ status, detail }: FP_StatusDotProps) {
   return (
     <span className={clsx('conn', `conn--${mod}`)} title={detail || `socket ${status}`} role="status">
       <span className="conn__dot" />
-      {LABEL[status] ?? status}
+      <span className="conn__label">{LABEL[status] ?? status}</span>
     </span>
   );
 }

@@ -1,56 +1,52 @@
 /**
- * Forgot password — the prototype's `forgot` screen.
+ * Forgot password — email-only, support-assisted OTP reset flow.
  *
- * Identifier + an email/SMS segmented control, "Send code" → `forgotPassword()` → the OTP
- * screen with `purpose: 'reset'`.
+ * Client enters the email they signed up with → `forgotPassword()` → OTP screen
+ * where they enter the 4-digit 1-minute OTP provided by support.
  */
 import React, { useCallback, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { OtpChannel } from '@firon/shared';
 import {
   FP_Button,
+  FP_Label,
   FP_Screen,
-  FP_Segmented,
   FP_Textbox,
 } from '../../components';
 import { useAuth } from '../../auth/AuthProvider';
 import { useContent } from '../../cms/ContentProvider';
 import log from '../../log';
+import { FP_COLORS } from '../../theme';
 import type { RootStackParamList } from '../../navigation/types';
 import FP_AuthHeader from './components/FP_AuthHeader';
-import { isIdentifier } from './validation';
+import { isEmail } from './validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Forgot'>;
-
-const CHANNELS: readonly OtpChannel[] = ['email', 'sms'];
 
 export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useContent();
   const { forgotPassword } = useAuth();
 
-  const [identifier, setIdentifier] = useState('');
-  const [channel, setChannel] = useState<OtpChannel>('email');
+  const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = useCallback(async () => {
-    // Prototype's `doForgot()`: email OR phone, nothing else.
-    const trimmed = identifier.trim();
-    if (!isIdentifier(trimmed)) {
-      setError(t('auth.forgot.err_identifier'));
+    const trimmed = email.trim().toLowerCase();
+    if (!isEmail(trimmed)) {
+      setError(t('auth.register.err_email'));
       return;
     }
     setError(null);
 
     setBusy(true);
     try {
-      const destination = await forgotPassword({ identifier: trimmed, channel });
+      const destination = await forgotPassword({ identifier: trimmed, channel: 'email' });
       navigation.replace('Otp', {
         destination,
         purpose: 'reset',
-        channel,
-        // The raw identifier is what `verify-otp` looks the user up by when there is no userId.
+        channel: 'email',
+        // The raw email is what `verify-otp` looks the user up by when there is no userId.
         identifier: trimmed,
       });
     } catch (err) {
@@ -58,7 +54,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setBusy(false);
     }
-  }, [identifier, channel, forgotPassword, navigation, t]);
+  }, [email, forgotPassword, navigation, t]);
 
   return (
     <FP_Screen testID="screen-forgot">
@@ -71,37 +67,31 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
       <FP_Textbox
         guestAllowed
         testID="forgot-identifier"
-        label={t('auth.login.identifier_label')}
-        placeholder={t('auth.login.identifier_ph')}
-        value={identifier}
+        label={t('auth.register.email_label')}
+        placeholder={t('auth.register.email_ph')}
+        value={email}
         onChangeText={value => {
-          setIdentifier(value);
+          setEmail(value);
           if (error) setError(null);
         }}
         error={error}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="email-address"
-        textContentType="username"
+        textContentType="emailAddress"
         returnKeyType="go"
         onSubmitEditing={() => void submit()}
         containerStyle={styles.field}
       />
 
-      <FP_Segmented
-        guestAllowed
-        testID="forgot-channel"
-        options={CHANNELS}
-        value={channel}
-        onChange={setChannel}
-        labelFor={option => t(option === 'email' ? 'auth.forgot.via_email' : 'auth.forgot.via_sms')}
-        style={styles.segmented}
-      />
+      <FP_Label style={styles.supportNote}>
+        Ask support for your 4-digit reset OTP after entering your email.
+      </FP_Label>
 
       <FP_Button
         guestAllowed
         testID="forgot-submit"
-        title={t('auth.forgot.submit')}
+        title="Continue"
         loading={busy}
         onPress={() => void submit()}
         style={styles.submit}
@@ -112,7 +102,7 @@ export const ForgotPasswordScreen: React.FC<Props> = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   field: { marginTop: 16 },
-  segmented: { marginTop: 16 },
+  supportNote: { marginTop: 12, fontSize: 12, color: FP_COLORS.muted, lineHeight: 18 },
   submit: { marginTop: 20 },
 });
 

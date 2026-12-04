@@ -5,6 +5,7 @@ import { PAGE_TITLES } from '../lib/navItems.js';
 import FP_IconButton from './FP_IconButton';
 import FP_NotificationsBell from './FP_NotificationsBell';
 import FP_StatusDot from './FP_StatusDot';
+import FP_SupportOtpButton from './FP_SupportOtpButton';
 import FP_UserMenu from './FP_UserMenu';
 
 export interface FP_TopbarProps {
@@ -22,14 +23,16 @@ export default function FP_Topbar({ onMenu }: FP_TopbarProps) {
   return (
     <header className="topbar">
       <FP_IconButton icon={Menu} label="Toggle navigation" onPress={onMenu} className="only-mobile" />
-      <div>
+      <div className="topbar__heading">
         <div className="topbar__title">{title}</div>
         <div className="topbar__crumb">{pathname}</div>
       </div>
-      <div className="topbar__spacer" />
-      <FP_StatusDot status={status} detail={socketId ? `socket ${socketId}` : null} />
-      <FP_NotificationsBell />
-      <FP_UserMenu />
+      <div className="topbar__actions">
+        <FP_StatusDot status={status} detail={socketId ? `socket ${socketId}` : null} />
+        <FP_SupportOtpButton />
+        <FP_NotificationsBell />
+        <FP_UserMenu />
+      </div>
     </header>
   );
 }

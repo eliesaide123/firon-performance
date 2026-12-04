@@ -9,7 +9,7 @@ const { absoluteUrl } = require('../utils/urls');
 const planService = require('../services/planService');
 const accessService = require('../services/accessService');
 const notificationService = require('../services/notificationService');
-const { emitToCoach } = require('../realtime/emit');
+const { emitToCoach, emitToUser } = require('../realtime/emit');
 
 /** Start of the current ISO week (Monday 00:00 local). */
 function weekStart(d = new Date()) {
@@ -188,7 +188,7 @@ exports.detail = asyncHandler(async (req, res) => {
 
 /* POST /api/clients/:id/assign-trainer (admin) */
 exports.assignTrainer = asyncHandler(async (req, res) => {
-  const { User } = require('../models');
+  const { User, TrainingPlan, DietPlan } = require('../models');
   const client = await User.findById(req.params.id);
   if (!client) throw new ApiError(404, 'CLIENT_NOT_FOUND', 'That client does not exist');
   if (client.role !== 'client') throw new ApiError(400, 'NOT_A_CLIENT', 'That user is not a client');
@@ -202,10 +202,27 @@ exports.assignTrainer = asyncHandler(async (req, res) => {
   client.clientProfile = { ...(client.clientProfile || {}), trainerId: trainer._id };
   await client.save();
 
+  // Keep the client's active/draft plans synced to the newly assigned coach so the
+  // new coach can manage them and the client's Train/Nutrition views show the new coach.
+  await Promise.all([
+    TrainingPlan.updateMany(
+      { clientId: client._id, status: { $in: ['active', 'draft'] } },
+      { $set: { trainerId: trainer._id } },
+    ),
+    DietPlan.updateMany(
+      { clientId: client._id, status: { $in: ['active', 'draft'] } },
+      { $set: { trainerId: trainer._id } },
+    ),
+  ]);
+
   if (previousTrainerId && String(previousTrainerId) !== String(trainer._id)) {
     emitToCoach(previousTrainerId, 'roster:updated', { trainerId: String(previousTrainerId) });
   }
   emitToCoach(trainer._id, 'roster:updated', { trainerId: String(trainer._id) });
+  emitToUser(client._id, 'roster:updated', {
+    clientId: String(client._id),
+    trainerId: String(trainer._id),
+  });
 
   await notificationService.notify(trainer._id, {
     type: 'new_client',

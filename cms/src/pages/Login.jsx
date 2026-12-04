@@ -19,11 +19,12 @@ import { APP_VERSION } from '../lib/constants.js';
 import { HOME_FOR_ROLE } from '../lib/navItems.js';
 import {
   FP_Button, FP_Card, FP_Checkbox, FP_IconButton, FP_OtpInput, FP_Row,
-  FP_Segmented, FP_Textbox, useToast,
+  FP_Textbox, useToast,
 } from '../components/index.ts';
 
+const looksLikeEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const looksLikeIdentifier = (v) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) || /^\+?[\d\s()-]{6,}$/.test(v);
+  looksLikeEmail(v) || /^\+?[\d\s()-]{6,}$/.test(v);
 
 /** Codes the form renders inline rather than letting the popup handle. */
 const INLINE_CODES = ['VALIDATION_ERROR', 'INVALID_CREDENTIALS', 'NOT_VERIFIED', 'ACCOUNT_DISABLED', 'STAFF_ONLY'];
@@ -38,7 +39,6 @@ export default function Login() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
-  const [channel, setChannel] = useState('email');
   const [code, setCode] = useState(['', '', '', '']);
   const [resetToken, setResetToken] = useState(null);
   const [newPassword, setNewPassword] = useState('');
@@ -101,17 +101,18 @@ export default function Login() {
   const submitForgot = async (e) => {
     e.preventDefault();
     resetErrors();
-    if (!looksLikeIdentifier(identifier.trim())) {
-      setFieldErrors({ identifier: 'Enter a valid email or phone' });
+    const email = identifier.trim().toLowerCase();
+    if (!looksLikeEmail(email)) {
+      setFieldErrors({ identifier: 'Enter a valid email address' });
       return;
     }
     setBusy(true);
     try {
-      const data = await api.auth.forgotPassword({ identifier: identifier.trim(), channel });
-      setOtpDest(data?.destination ?? identifier.trim());
+      const data = await api.auth.forgotPassword({ identifier: email, channel: 'email' });
+      setOtpDest(data?.destination ?? email);
       setCode(['', '', '', '']);
       setMode('otp');
-      toast.success('Verification code sent', { sub: data?.destination ?? identifier.trim() });
+      toast.success('Ask support for your 4-digit OTP', { sub: data?.destination ?? email });
     } finally {
       setBusy(false);
     }
@@ -137,13 +138,6 @@ export default function Login() {
     }
   };
 
-  const resendOtp = async () => {
-    await api.auth.forgotPassword(
-      { identifier: otpDest || identifier.trim(), channel },
-      { successMessage: 'Code resent' },
-    );
-  };
-
   const submitReset = async (e) => {
     e.preventDefault();
     resetErrors();
@@ -166,7 +160,9 @@ export default function Login() {
     <div className="login">
       <div className="login__card">
         <div className="login__brand">
-          <span className="sidebar__mark login__mark">◈</span>
+          <span className="sidebar__mark login__mark" style={{ padding: 0, overflow: 'hidden' }}>
+            <img src="/icon-192.png" alt="Firon Performance" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          </span>
           <div>
             <div className="login__wordmark">Firon Performance</div>
             <div className="small muted">Train. Track. Transform.</div>
@@ -225,11 +221,11 @@ export default function Login() {
               <FP_IconButton small icon={ArrowLeft} label="Back to sign in" onPress={backToLogin} />
               <h1 className="login__title mt3">Reset password</h1>
               <p className="login__sub">
-                Enter your email or phone and we&apos;ll send a one-time verification code.
+                Enter the email address you signed up with, then ask support for your 4-digit OTP.
               </p>
               <div className="mt4">
                 <FP_Textbox
-                  label="Email or phone"
+                  label="Email address"
                   placeholder="you@email.com"
                   leftIcon={Mail}
                   value={identifier}
@@ -239,19 +235,8 @@ export default function Login() {
                   autoFocus
                 />
               </div>
-              <div className="mt3">
-                <FP_Segmented
-                  fullWidth
-                  value={channel}
-                  onChange={setChannel}
-                  options={[
-                    { value: 'email', label: 'Send via Email' },
-                    { value: 'sms', label: 'Send via SMS' },
-                  ]}
-                />
-              </div>
               {formError ? <div className="errorbox mt3" role="alert">{formError}</div> : null}
-              <FP_Button type="submit" fullWidth size="lg" className="mt4" loading={busy}>Send code</FP_Button>
+              <FP_Button type="submit" fullWidth size="lg" className="mt4" loading={busy}>Continue</FP_Button>
             </form>
           ) : null}
 
@@ -259,14 +244,15 @@ export default function Login() {
             <form onSubmit={submitOtp} noValidate>
               <FP_IconButton small icon={ArrowLeft} label="Back to sign in" onPress={backToLogin} />
               <h1 className="login__title mt3">Verify code</h1>
-              <p className="login__sub">We sent a 4-digit code to <b className="accent">{otpDest}</b>.</p>
+              <p className="login__sub">
+                Ask support for the 4-digit OTP code for <b className="accent">{otpDest}</b>.
+              </p>
               <div className="mt4">
                 <FP_OtpInput value={code} onChange={setCode} autoFocus />
               </div>
-              <FP_Row between className="mt3">
-                <span className="muted small">Didn&apos;t get it?</span>
-                <FP_Button variant="ghost" size="sm" onPress={resendOtp}>Resend code</FP_Button>
-              </FP_Row>
+              <div className="muted small mt3">
+                Code expired? Ask support to generate a new OTP.
+              </div>
               {formError ? <div className="errorbox mt3" role="alert">{formError}</div> : null}
               <FP_Button type="submit" fullWidth size="lg" className="mt4" loading={busy}>Verify</FP_Button>
             </form>

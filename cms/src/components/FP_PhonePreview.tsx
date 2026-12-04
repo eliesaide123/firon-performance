@@ -171,11 +171,7 @@ function Screen({ screen, byKey }: { screen: string; byKey: FP_PreviewMap }) {
         <>
           <h2 className="mt2">{t('auth.forgot.title')}</h2>
           <div className="p-sub mt2">{t('auth.forgot.subtitle')}</div>
-          <Field label={t('auth.login.identifier_label')} value={t('auth.login.identifier_ph')} />
-          <div className="seg seg--block mt3">
-            <button type="button" className="is-active">{t('auth.forgot.via_email')}</button>
-            <button type="button">{t('auth.forgot.via_sms')}</button>
-          </div>
+          <Field label={t('auth.register.email_label')} value={t('auth.register.email_ph')} />
           <div className="p-btn mt3">{t('auth.forgot.submit')}</div>
         </>
       );

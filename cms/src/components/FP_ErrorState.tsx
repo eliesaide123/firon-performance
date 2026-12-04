@@ -15,7 +15,9 @@ export default function FP_ErrorState({
 }: FP_ErrorStateProps) {
   if (!error) return null;
   const message = isFPError(error) ? error.message : ((error as Error)?.message ?? String(error));
-  const code = isFPError(error) ? `${error.code}${error.status ? ` · ${error.status}` : ''}` : null;
+  const code = import.meta.env.DEV && isFPError(error)
+    ? `${error.code}${error.status ? ` · ${error.status}` : ''}`
+    : null;
 
   return (
     <div className="errorbox" role="alert">

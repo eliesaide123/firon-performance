@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">FironPerformance</string>
+    <string name="app_name">Firon Performance</string>
     <!--
       The notification channel FCM falls back to when a push arrives while the app is killed and
       the payload names no channel. MUST match the id created by src/push/channels.ts and the

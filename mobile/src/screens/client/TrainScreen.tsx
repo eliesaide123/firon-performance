@@ -39,6 +39,7 @@ import {
   FP_Thumb,
   FP_VideoPlayer,
 } from '../../components';
+import { useAuth } from '../../auth/AuthProvider';
 import { useContent } from '../../cms/ContentProvider';
 import { useToast } from '../../components/FP_ToastProvider';
 import useResource from '../../store/useResource';
@@ -82,6 +83,7 @@ interface CompletedSession {
 }
 
 export const TrainScreen: React.FC = () => {
+  const { refreshMe } = useAuth();
   const { t } = useContent();
   const { toast } = useToast();
   const { isGuest, coach } = useClientContext();
@@ -377,6 +379,7 @@ export const TrainScreen: React.FC = () => {
           ? undefined
           : async () => {
               await Promise.all([
+                refreshMe(),
                 plan.refresh(),
                 filter === 'history' ? sessions.refresh() : Promise.resolve(),
               ]);

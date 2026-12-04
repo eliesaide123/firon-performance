@@ -79,4 +79,10 @@ const setActive = z.object({ isActive: z.boolean() }).strict();
 
 const resetPassword = z.object({ password }).strict();
 
-module.exports = { listQuery, create, update, setActive, resetPassword, clientProfile, trainerProfile };
+const generateOtp = z.object({
+  email,
+  purpose: z.enum(['reset', 'verify']).optional(),
+  ttlMinutes: z.coerce.number().int().min(1, 'Expiration must be at least 1 minute').max(60, 'Expiration cannot exceed 60 minutes').optional(),
+}).strict();
+
+module.exports = { listQuery, create, update, setActive, resetPassword, generateOtp, clientProfile, trainerProfile };

@@ -9,7 +9,8 @@ const { escapeRegex, initials } = require('../utils/text');
 const { absoluteUrl } = require('../utils/urls');
 const logger = require('../utils/logger');
 const notificationService = require('../services/notificationService');
-const { emitToCoach, disconnectUser } = require('../realtime/emit');
+const otpService = require('../services/otpService');
+const { emitToCoach, emitToUser, disconnectUser } = require('../realtime/emit');
 
 const BCRYPT_COST = 10;
 
@@ -203,8 +204,27 @@ exports.update = asyncHandler(async (req, res) => {
 
   const nextTrainerId = idOf(user.clientProfile && user.clientProfile.trainerId);
   if (nextTrainerId !== previousTrainerId) {
+    if (user.role === 'client' && nextTrainerId) {
+      const { TrainingPlan, DietPlan } = require('../models');
+      await Promise.all([
+        TrainingPlan.updateMany(
+          { clientId: user._id, status: { $in: ['active', 'draft'] } },
+          { $set: { trainerId: nextTrainerId } },
+        ),
+        DietPlan.updateMany(
+          { clientId: user._id, status: { $in: ['active', 'draft'] } },
+          { $set: { trainerId: nextTrainerId } },
+        ),
+      ]);
+    }
     if (previousTrainerId) emitToCoach(previousTrainerId, 'roster:updated', { trainerId: previousTrainerId });
     if (nextTrainerId) await announceRosterChange(nextTrainerId, user, 'assigned');
+    if (user.role === 'client') {
+      emitToUser(user._id, 'roster:updated', {
+        clientId: String(user._id),
+        trainerId: nextTrainerId || null,
+      });
+    }
   } else if (nextTrainerId) {
     emitToCoach(nextTrainerId, 'roster:updated', { trainerId: nextTrainerId });
   }
@@ -313,6 +333,49 @@ exports.remove = asyncHandler(async (req, res) => {
     id: String(user._id),
     isActive: false,
     socketsDisconnected: disconnected,
+  });
+});
+
+/* POST /api/users/generate-otp — admin support OTP (configurable expiry, default 1 min) */
+exports.generateOtp = asyncHandler(async (req, res) => {
+  const { User } = require('../models');
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const purpose = req.body.purpose || 'reset';
+  const ttlMinutes = Number(req.body.ttlMinutes) || 1;
+  const ttlSeconds = ttlMinutes * 60;
+
+  const user = await User.findOne({ email });
+  if (!user) {
+    throw new ApiError(404, 'USER_NOT_FOUND', 'No account found with that email address');
+  }
+  if (!user.isActive) {
+    throw new ApiError(400, 'ACCOUNT_DISABLED', 'That account has been deactivated');
+  }
+
+  const issued = await otpService.issue({
+    user,
+    purpose,
+    channel: 'email',
+    destination: user.email,
+    ttlSeconds,
+    skipDeliver: true,
+  });
+
+  logger.info(
+    { userId: String(user._id), email: user.email, purpose, by: String(req.user._id), ttlMinutes, ttlSeconds },
+    '[users] support OTP generated',
+  );
+
+  return ok(res, {
+    code: issued.code,
+    userId: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    purpose,
+    expiresAt: issued.expiresAt.toISOString(),
+    ttlMinutes,
+    ttlSeconds,
   });
 });
 

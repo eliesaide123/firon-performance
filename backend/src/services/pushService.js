@@ -31,10 +31,40 @@ const DEFAULT_CHANNEL_ID = 'firon-default';
 /** sendEachForMulticast refuses more than 500 tokens in one call. */
 const MAX_TOKENS_PER_CALL = 500;
 
+function loadServiceAccount() {
+  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    const raw = env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const text = raw.startsWith('{')
+      ? raw
+      : Buffer.from(raw, 'base64').toString('utf8');
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed.private_key === 'string') {
+      parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
+    }
+    return { serviceAccount: parsed, source: 'env' };
+  }
+
+  if (fs.existsSync(env.FIREBASE_SERVICE_ACCOUNT_PATH)) {
+    // eslint-disable-next-line global-require, import/no-dynamic-require
+    return { serviceAccount: require(env.FIREBASE_SERVICE_ACCOUNT_PATH), source: 'file' };
+  }
+
+  return null;
+}
+
 function init() {
   if (state !== 'uninitialised') return state === 'ready';
 
-  if (!fs.existsSync(env.FIREBASE_SERVICE_ACCOUNT_PATH)) {
+  let loaded = null;
+  try {
+    loaded = loadServiceAccount();
+  } catch (err) {
+    state = 'disabled';
+    logger.warn({ err: err.message }, '[push] Failed to parse FIREBASE_SERVICE_ACCOUNT_JSON — push DISABLED');
+    return false;
+  }
+
+  if (!loaded) {
     state = 'disabled';
     logger.warn(
       { path: env.FIREBASE_SERVICE_ACCOUNT_PATH },
@@ -45,14 +75,13 @@ function init() {
   }
 
   try {
-    // eslint-disable-next-line global-require, import/no-dynamic-require
-    const serviceAccount = require(env.FIREBASE_SERVICE_ACCOUNT_PATH);
+    const { serviceAccount, source } = loaded;
     app = admin.apps.length
       ? admin.app()
       : admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
     projectId = serviceAccount.project_id || null;
     state = 'ready';
-    logger.info({ projectId }, '[push] Firebase Admin initialised');
+    logger.info({ projectId, source }, '[push] Firebase Admin initialised');
     return true;
   } catch (err) {
     state = 'disabled';

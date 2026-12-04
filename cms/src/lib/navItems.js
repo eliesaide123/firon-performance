@@ -1,5 +1,5 @@
 import {
-  Activity, Bell, Dumbbell, Image, LayoutDashboard, ListOrdered,
+  Activity, Bell, Dumbbell, Image, KeyRound, LayoutDashboard, ListOrdered,
   Salad, Settings, Type, Users, UserSquare2, Video,
 } from 'lucide-react';
 
@@ -38,6 +38,7 @@ export const NAV_SECTIONS = [
     title: 'System',
     items: [
       { to: '/users', label: 'Users', icon: Users, roles: ['admin'] },
+      { to: '/otps', label: 'OTPs', icon: KeyRound, roles: ['admin'] },
       { to: '/notifications', label: 'Notifications', icon: Bell, roles: ['admin', 'trainer'] },
       { to: '/settings', label: 'Settings', icon: Settings, roles: ['admin', 'trainer'] },
     ],
@@ -67,6 +68,7 @@ export const PAGE_TITLES = {
   '/categories': 'Categories',
   '/exercises': 'Exercises',
   '/users': 'Users',
+  '/otps': 'Support OTPs',
   '/clients': 'Clients',
   '/plans/training': 'Training plan builder',
   '/plans/diet': 'Diet plan builder',

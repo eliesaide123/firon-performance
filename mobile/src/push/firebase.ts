@@ -41,11 +41,14 @@ function resolveMessaging(): { mod: MessagingModule; messaging: Messaging } | nu
   }
   try {
     // Required lazily so a missing native Firebase app cannot break module evaluation.
+    // @react-native-firebase/app v26 is modular-only (`getApps()`, no `.default` export).
     const mod = require('@react-native-firebase/messaging') as MessagingModule;
-    const app = require('@react-native-firebase/app').default as {
-      apps: unknown[];
+    const appMod = require('@react-native-firebase/app') as {
+      getApps?: () => unknown[];
+      default?: { apps?: unknown[] };
     };
-    if (!app.apps || app.apps.length === 0) {
+    const apps = typeof appMod.getApps === 'function' ? appMod.getApps() : appMod.default?.apps;
+    if (!apps || apps.length === 0) {
       warnOnce(new Error('no Firebase app is initialised'));
       return null;
     }
