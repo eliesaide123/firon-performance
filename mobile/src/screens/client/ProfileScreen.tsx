@@ -42,10 +42,10 @@ export const ProfileScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const { t } = useContent();
   const { toast } = useToast();
-  const { logout, deactivateAccount } = useAuth();
+  const { logout, permanentlyDeleteAccount } = useAuth();
   const { isGuest, user, displayName } = useClientContext();
   const [signingOut, setSigningOut] = useState(false);
-  const [deactivatingAccount, setDeactivatingAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
 
   const profile = isGuest ? PREVIEW_CLIENT_PROFILE : user?.clientProfile;
@@ -79,14 +79,14 @@ export const ProfileScreen: React.FC = () => {
     });
     if (!confirmed) return;
 
-    setDeactivatingAccount(true);
+    setDeletingAccount(true);
     try {
-      await deactivateAccount();
-      toast(t('profile.toast_deactivated'));
+      await permanentlyDeleteAccount();
+      toast(t('profile.toast_deleted'));
     } finally {
-      setDeactivatingAccount(false);
+      setDeletingAccount(false);
     }
-  }, [deactivateAccount, toast, t]);
+  }, [permanentlyDeleteAccount, toast, t]);
 
   return (
     <FP_Screen bottomInset={TAB_BAR_CLEARANCE}>
@@ -165,7 +165,7 @@ export const ProfileScreen: React.FC = () => {
         <FP_Button
           variant="danger"
           title={t('profile.cta_delete_account')}
-          loading={deactivatingAccount}
+          loading={deletingAccount}
           onPress={() => void deleteAccount()}
           style={styles.blockSm}
         />

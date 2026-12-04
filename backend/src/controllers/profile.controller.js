@@ -5,6 +5,7 @@ const asyncHandler = require('../utils/asyncHandler');
 const ApiError = require('../utils/ApiError');
 const { ok } = require('../utils/respond');
 const { todayKey } = require('../utils/text');
+const accountDeletionService = require('../services/accountDeletionService');
 const { publicUser, populateTrainer } = require('./auth.controller');
 const { emitToCoach, disconnectUser } = require('../realtime/emit');
 
@@ -37,6 +38,12 @@ exports.deactivateAccount = asyncHandler(async (req, res) => {
   await disconnectUser(user._id);
 
   return ok(res, { deactivated: true, isActive: false });
+});
+
+/* DELETE /api/profile/account/permanent — permanently remove the signed-in client's data */
+exports.permanentlyDeleteAccount = asyncHandler(async (req, res) => {
+  const result = await accountDeletionService.deleteAccount(req.user);
+  return ok(res, { deleted: true, permanent: true, deletedRecords: result.deletedRecords });
 });
 
 /* PUT /api/profile — name / email / phone / avatar / locale */

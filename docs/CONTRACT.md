@@ -310,9 +310,16 @@ each item is merged with the caller's `VideoProgress` as `progress` + `favorite`
 `GET /stats` -> `{ activeClients, sessionsThisWeek, newRequests, avgAdherence }`,
 `POST /:id/assign-trainer` (admin).
 
+### Users (CMS admin) `/api/users`
+`DELETE /:id` deactivates the account and revokes sessions while retaining its data.
+`DELETE /:id/permanent` permanently deletes the account and its linked personal records.
+When deleting a trainer, assigned clients and their data are retained and unassigned.
+
 ### Profile `/api/profile`
 `GET /` , `PUT /` (name/email/phone/avatar), `PUT /client-details` (the onboarding body-stats
-+ goals payload; sets `onboardingCompleted:true`), `GET /progress`.
++ goals payload; sets `onboardingCompleted:true`), `GET /progress`,
+`DELETE /account` (client self-deactivation), and `DELETE /account/permanent` (client self-deletion;
+permanently deletes the account and client-linked personal records).
 
 ### Trainer `/api/trainer`
 `GET /profile`, `PUT /profile` (title/studio/rate/certs), `GET /availability`,
@@ -423,6 +430,8 @@ common.app_tagline             = "Train. Track. Transform."
 common.logo                    = (image)
 common.cta_save                = "Save changes"
 common.cta_close               = "Close"
+common.cta_yes                   = "Yes"
+common.cta_no                    = "No"
 common.toast_saved             = "Details updated ✓"
 common.empty_generic           = "Nothing here yet"
 
@@ -502,6 +511,10 @@ profile.title                  = "Profile"
 profile.body_measurements      = "Body measurements"
 profile.my_goals               = "My goals"
 profile.cta_edit / .cta_logout / .badge_client
+profile.cta_delete_account     = "Delete account"
+profile.delete_confirm_title   = "Are you sure you want to delete?"
+profile.toast_deactivated     = "Your account has been deactivated."
+profile.toast_deleted         = "Your account has been permanently deleted."
 
 pt.roster.portal_label         = "Trainer portal"
 pt.roster.stat_clients / .stat_sessions / .stat_requests / .roster_title / .badge_new

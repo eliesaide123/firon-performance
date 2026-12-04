@@ -14,5 +14,6 @@ router.put('/client-details', validate(v.clientDetails), ctrl.updateClientDetail
 router.put('/password', validate(v.changePassword), ctrl.changePassword);
 router.get('/progress', ctrl.progress);
 router.delete('/account', requireRole('client'), ctrl.deactivateAccount);
+router.delete('/account/permanent', requireRole('client'), ctrl.permanentlyDeleteAccount);
 
 module.exports = router;

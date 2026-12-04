@@ -292,6 +292,17 @@ export const api = {
     deactivateAccount(o?: CallOptions): Promise<{ deactivated: boolean; isActive: boolean }> {
       return http.del<{ deactivated: boolean; isActive: boolean }>('/profile/account', undefined, o);
     },
+    permanentlyDeleteAccount(o?: CallOptions): Promise<{
+      deleted: boolean;
+      permanent: boolean;
+      deletedRecords: Record<string, number>;
+    }> {
+      return http.del<{
+        deleted: boolean;
+        permanent: boolean;
+        deletedRecords: Record<string, number>;
+      }>('/profile/account/permanent', undefined, o);
+    },
     update(body: { name?: string; email?: string; phone?: string; avatarUrl?: string }, o?: CallOptions): Promise<User> {
       return http.put<User>('/profile', body, o);
     },
@@ -525,6 +536,24 @@ export const api = {
     },
     remove(id: string, o?: CallOptions): Promise<{ ok: true }> {
       return http.del(`/users/${id}`, undefined, o);
+    },
+    permanentlyDelete(
+      id: string,
+      o?: CallOptions,
+    ): Promise<{
+      deleted: boolean;
+      permanent: boolean;
+      id: string;
+      deletedRecords: Record<string, number>;
+      unassignedClients: number;
+    }> {
+      return http.del<{
+        deleted: boolean;
+        permanent: boolean;
+        id: string;
+        deletedRecords: Record<string, number>;
+        unassignedClients: number;
+      }>(`/users/${id}/permanent`, undefined, o);
     },
   },
 } as const;

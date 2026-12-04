@@ -23,6 +23,8 @@ const ROWS = [
   ['common.logo', IMG, null, 'common', 'global', 'App logo', 'Shown next to the app name on the auth screens'],
   ['common.cta_save', T, 'Save changes', 'common', 'global', 'Button — save'],
   ['common.cta_close', T, 'Close', 'common', 'global', 'Button — close'],
+  ['common.cta_yes', T, 'Yes', 'common', 'global', 'Button — confirm'],
+  ['common.cta_no', T, 'No', 'common', 'global', 'Button — cancel'],
   ['common.toast_saved', T, 'Details updated ✓', 'common', 'global', 'Toast — saved'],
   ['common.empty_generic', T, 'Nothing here yet', 'common', 'global', 'Generic empty state'],
 
@@ -238,6 +240,10 @@ const ROWS = [
   ['profile.my_goals', T, 'My goals', 'profile', 'profile', 'Profile — goals section'],
   ['profile.cta_edit', T, 'Edit', 'profile', 'profile', 'Profile — edit link'],
   ['profile.cta_logout', T, 'Log out', 'profile', 'profile', 'Profile — logout button'],
+  ['profile.cta_delete_account', T, 'Delete account', 'profile', 'profile', 'Profile — delete account button'],
+  ['profile.delete_confirm_title', T, 'Are you sure you want to delete?', 'profile', 'profile', 'Profile — delete confirmation title'],
+  ['profile.toast_deactivated', T, 'Your account has been deactivated.', 'profile', 'profile', 'Profile — account deactivated toast'],
+  ['profile.toast_deleted', T, 'Your account has been permanently deleted.', 'profile', 'profile', 'Profile — account permanently deleted toast'],
   ['profile.badge_client', T, 'Client · Premium plan', 'profile', 'profile', 'Profile — client badge'],
 
   /* ------------------------------- pt: roster --------------------------- */

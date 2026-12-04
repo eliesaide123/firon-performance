@@ -2,7 +2,7 @@
  * User administration — admin only (CONTRACT §5 `/api/users`, whose whole
  * surface is `requireRole('admin')`).
  *
- * Create, edit, activate/deactivate, reset a password and soft-delete. The
+ * Create, edit, activate/deactivate, reset a password and permanently delete. The
  * detail drawer shows whichever sub-document the role implies (`clientProfile`
  * or `trainerProfile`) and lets an admin move a client onto another trainer
  * through `POST /clients/:id/assign-trainer`, which emits `roster:updated` to
@@ -561,12 +561,16 @@ export default function Users() {
     onError: (err) => { const e = inlineErrors(err); setErrors(e.fields); setFormError(e.form); },
   });
 
-  const remove = useMutation({
-    mutationFn: (user) => api.users.remove(user.id),
+  const permanentlyDelete = useMutation({
+    mutationFn: (user) => api.users.permanentlyDelete(user.id),
     onSuccess: (res, user) => {
       setDeleting(null);
       setOpenId(null);
-      toast.success(`${user.name} deleted`, { sub: res?.softDeleted ? 'Deactivated and sessions revoked' : undefined });
+      toast.success(`${user.name} permanently deleted`, {
+        sub: res?.unassignedClients
+          ? `${res.unassignedClients} client(s) kept and unassigned`
+          : 'Account and linked personal data removed',
+      });
       invalidate();
     },
     onError: () => setDeleting(null),
@@ -777,11 +781,17 @@ export default function Users() {
       <FP_ConfirmDialog
         open={Boolean(deleting)}
         onClose={() => setDeleting(null)}
-        onConfirm={() => remove.mutate(deleting)}
-        title="Delete user"
-        confirmLabel="Delete user"
+        onConfirm={() => permanentlyDelete.mutate(deleting)}
+        title="Permanently delete user?"
+        confirmLabel="Yes"
+        cancelLabel="No"
         danger
-        message={`${deleting?.name ?? 'This user'} is soft-deleted: deactivated and every session revoked. Their plans and logs are kept.`}
+        message={[
+          `${deleting?.name ?? 'This user'} and their linked personal data will be permanently deleted. This cannot be undone.`,
+          deleting?.role === 'trainer'
+            ? " Their assigned clients and those clients' data will be kept, and the clients will be unassigned."
+            : '',
+        ].join('')}
       />
 
       <FP_Drawer

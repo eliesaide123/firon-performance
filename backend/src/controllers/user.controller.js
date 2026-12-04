@@ -10,6 +10,7 @@ const { absoluteUrl } = require('../utils/urls');
 const logger = require('../utils/logger');
 const notificationService = require('../services/notificationService');
 const otpService = require('../services/otpService');
+const accountDeletionService = require('../services/accountDeletionService');
 const { emitToCoach, emitToUser, disconnectUser } = require('../realtime/emit');
 
 const BCRYPT_COST = 10;
@@ -333,6 +334,36 @@ exports.remove = asyncHandler(async (req, res) => {
     id: String(user._id),
     isActive: false,
     socketsDisconnected: disconnected,
+  });
+});
+
+/* DELETE /api/users/:id/permanent — permanently delete an account and its personal data */
+exports.permanentlyDelete = asyncHandler(async (req, res) => {
+  const { User } = require('../models');
+  const user = await User.findById(req.params.id);
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'That user does not exist');
+
+  if (idOf(user) === idOf(req.user)) {
+    throw new ApiError(403, 'FORBIDDEN', 'You cannot delete your own account');
+  }
+  await assertNotLastAdmin(user);
+
+  const result = await accountDeletionService.deleteAccount(user);
+  logger.info(
+    {
+      userId: String(user._id),
+      role: user.role,
+      by: String(req.user._id),
+      unassignedClients: result.unassignedClients,
+    },
+    '[users] permanently deleted',
+  );
+  return ok(res, {
+    deleted: true,
+    permanent: true,
+    id: String(user._id),
+    deletedRecords: result.deletedRecords,
+    unassignedClients: result.unassignedClients,
   });
 });
 

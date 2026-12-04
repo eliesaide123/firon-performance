@@ -270,6 +270,7 @@ export const defaultContent: Record<string, string> = {
   'profile.cta_delete_account': 'Delete account',
   'profile.delete_confirm_title': 'Are you sure you want to delete?',
   'profile.toast_deactivated': 'Your account has been deactivated.',
+  'profile.toast_deleted': 'Your account has been permanently deleted.',
   'profile.badge_client': 'Client · Premium plan',
   /* extra */
   'profile.row_gender_age': 'Gender · Age',

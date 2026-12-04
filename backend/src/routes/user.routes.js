@@ -17,6 +17,7 @@ router.post('/generate-otp', validate(v.generateOtp), ctrl.generateOtp);
 router.patch('/:id/active', validate(common.idParam, 'params'), validate(v.setActive), ctrl.setActive);
 router.post('/:id/reset-password', validate(common.idParam, 'params'), validate(v.resetPassword), ctrl.resetPassword);
 
+router.delete('/:id/permanent', validate(common.idParam, 'params'), ctrl.permanentlyDelete);
 router.get('/:id', validate(common.idParam, 'params'), ctrl.get);
 router.put('/:id', validate(common.idParam, 'params'), validate(v.update), ctrl.update);
 router.delete('/:id', validate(common.idParam, 'params'), ctrl.remove);

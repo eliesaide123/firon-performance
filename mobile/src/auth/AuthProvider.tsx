@@ -59,6 +59,7 @@ interface AuthContextValue {
   resetPassword: (payload: { resetToken: string; password: string }) => Promise<void>;
   logout: () => Promise<void>;
   deactivateAccount: () => Promise<void>;
+  permanentlyDeleteAccount: () => Promise<void>;
   refreshMe: () => Promise<User | null>;
   /** Locally patch the cached user (after saving details, editing a profile…). */
   patchUser: (patch: Partial<User>) => void;
@@ -251,6 +252,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await clearSession();
   }, [clearSession]);
 
+  const permanentlyDeleteAccount = useCallback(async () => {
+    await api.profile.permanentlyDeleteAccount();
+    await forgetPushToken();
+    await clearSession();
+  }, [clearSession]);
+
   const refreshMe = useCallback(async (): Promise<User | null> => {
     try {
       const { user: fresh, unreadNotifications: unread } = await api.auth.me({ showAlert: false });
@@ -301,6 +308,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       resetPassword,
       logout,
       deactivateAccount,
+      permanentlyDeleteAccount,
       refreshMe,
       patchUser,
     }),
@@ -317,6 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       resetPassword,
       logout,
       deactivateAccount,
+      permanentlyDeleteAccount,
       refreshMe,
       patchUser,
     ],

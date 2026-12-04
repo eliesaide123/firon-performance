@@ -93,6 +93,18 @@ async function destroyAsset(publicId, kind = 'image') {
   }
 }
 
+/** Delete an asset when the caller must not continue while it still exists. */
+async function destroyAssetOrThrow(publicId, kind = 'image') {
+  if (!publicId) return;
+  if (!init()) throw new Error('Cloudinary is not configured');
+
+  const resourceType = kind === 'video' ? 'video' : 'image';
+  const result = await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
+  if (result.result !== 'ok' && result.result !== 'not found') {
+    throw new Error(`Cloudinary destroy returned "${result.result}"`);
+  }
+}
+
 /**
  * Rewrites `backend/uploads.urls/urls.txt` from scratch with the exact current
  * Cloudinary URLs stored in MongoDB (one URL per line, no stale/old URLs).
@@ -132,5 +144,6 @@ module.exports = {
   isEnabled,
   uploadFile,
   destroyAsset,
+  destroyAssetOrThrow,
   syncUrlsFile,
 };
